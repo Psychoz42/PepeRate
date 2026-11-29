@@ -1,0 +1,5 @@
+.env
+api/peperate
+api/peperate.exe
+web/dist/
+web/node_modules/

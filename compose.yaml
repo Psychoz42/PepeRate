@@ -1,0 +1,64 @@
+x-api: &api
+  image: peperate-api:local
+  build: ./api
+  environment:
+    PGHOST: db
+    PGUSER: ${POSTGRES_USER:-peperate}
+    PGPASSWORD: ${POSTGRES_PASSWORD:-peperate-local}
+    PGDATABASE: ${POSTGRES_DB:-peperate}
+    PGSSLMODE: disable
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-peperate}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-peperate-local}
+      POSTGRES_DB: ${POSTGRES_DB:-peperate}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - postgres:/var/lib/postgresql/data
+
+  migrate:
+    <<: *api
+    command: ["migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *api
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - private_files:/var/lib/peperate/private
+      - public_files:/var/lib/peperate/public
+
+  caddy:
+    build: ./web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${PEPERATE_BIND_HOST:-127.0.0.1}:${PEPERATE_HTTP_PORT:-8080}:80"
+    volumes:
+      - public_files:/srv/public:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  postgres:
+  private_files:
+  public_files:
+  caddy_data:
+  caddy_config:
