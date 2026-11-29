@@ -3,12 +3,14 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"peperate/internal/maps"
 )
 
 type api struct {
@@ -37,7 +39,37 @@ func New(db *pgxpool.Pool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", api.health)
 	mux.HandleFunc("GET /api/v1/worlds", api.worlds)
+	mux.HandleFunc("GET /api/v1/worlds/{id}/map", api.worldMap)
 	return mux
+}
+
+func (api api) worldMap(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	world := r.PathValue("id")
+	var version *string
+	var size, originX, originZ int
+	err := api.db.QueryRow(ctx, `SELECT w.active_map_version, COALESCE(v.size,0),
+		COALESCE(v.origin_x,0), COALESCE(v.origin_z,0)
+		FROM worlds w LEFT JOIN map_versions v ON (v.world_id,v.version)=(w.id,w.active_map_version)
+		WHERE w.id=$1`, world).Scan(&version, &size, &originX, &originZ)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeJSON(w, http.StatusNotFound, errorResponse{Error: "world_not_found"})
+		return
+	}
+	if err != nil {
+		slog.Error("Read world map", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, errorResponse{Error: "map_unavailable"})
+		return
+	}
+	var response struct {
+		Map *maps.Metadata `json:"map"`
+	}
+	if version != nil {
+		meta := maps.NewMetadata(world, *version, size, originX, originZ)
+		response.Map = &meta
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (api api) health(w http.ResponseWriter, r *http.Request) {

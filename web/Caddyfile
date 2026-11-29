@@ -9,7 +9,9 @@
 
 	handle_path /public/* {
 		root * /srv/public
-		file_server
+		file_server {
+			hide .staging
+		}
 	}
 
 	handle {

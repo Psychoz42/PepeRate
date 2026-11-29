@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -14,6 +17,7 @@ import (
 
 	"peperate/internal/database"
 	"peperate/internal/httpapi"
+	"peperate/internal/maps"
 )
 
 func main() {
@@ -25,11 +29,11 @@ func main() {
 
 func run() error {
 	command := "serve"
-	if len(os.Args) == 2 {
+	if len(os.Args) >= 2 {
 		command = os.Args[1]
 	}
-	if len(os.Args) > 2 || (command != "serve" && command != "migrate") {
-		return fmt.Errorf("usage: peperate [serve|migrate]")
+	if command != "import-map" && (len(os.Args) > 2 || (command != "serve" && command != "migrate")) {
+		return fmt.Errorf("usage: peperate [serve|migrate|import-map]")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -46,6 +50,9 @@ func run() error {
 		return fmt.Errorf("connect to database: %w", err)
 	}
 
+	if command == "import-map" {
+		return importMap(ctx, db, os.Args[2:])
+	}
 	if command == "migrate" {
 		if err := database.Migrate(ctx, db); err != nil {
 			return err
@@ -76,4 +83,25 @@ func run() error {
 		defer cancel()
 		return server.Shutdown(shutdownCtx)
 	}
+}
+
+func importMap(ctx context.Context, db *pgxpool.Pool, args []string) error {
+	flags := flag.NewFlagSet("import-map", flag.ContinueOnError)
+	world := flags.String("world", "", "world ID")
+	source := flags.String("file", "", "square PNG file")
+	x := flags.String("origin-x", "", "pixel grid column at game X=0")
+	z := flags.String("origin-z", "", "pixel grid row at game Z=0")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	originX, xErr := strconv.ParseInt(*x, 10, 32)
+	originZ, zErr := strconv.ParseInt(*z, 10, 32)
+	if flags.NArg() != 0 || *world == "" || *source == "" || xErr != nil || zErr != nil {
+		return fmt.Errorf("usage: peperate import-map -world ID -file FILE -origin-x INTEGER -origin-z INTEGER")
+	}
+	metadata, err := maps.Import(ctx, db, *world, *source, int(originX), int(originZ))
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(metadata)
 }
