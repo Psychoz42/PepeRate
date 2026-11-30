@@ -1,5 +1,6 @@
 import L from 'leaflet'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import type { PointSummary } from './PointCard'
 import 'leaflet/dist/leaflet.css'
 
 type Block = { x: number; z: number }
@@ -18,8 +19,21 @@ export type MapMetadata = {
 }
 
 const controlBlock: Block = { x: 0, z: 0 }
-const controlPosition = L.latLng(-(controlBlock.z + 0.5), controlBlock.x + 0.5)
+const controlPosition = blockCenter(controlBlock)
 const overviewPadding = 26
+
+function blockCenter({ x, z }: Block) {
+  return L.latLng(-(z + 0.5), x + 0.5)
+}
+
+function alignMarker(map: L.Map, marker: L.Marker, zoom: number) {
+  const center = map.project(marker.getLatLng(), zoom)
+  const rounded = center.round()
+  const icon = marker.getElement()
+  // Leaflet rounds marker positions. Keep the marker centered on the block.
+  icon?.style.setProperty('--offset-x', `${center.x - rounded.x}px`)
+  icon?.style.setProperty('--offset-y', `${center.y - rounded.y}px`)
+}
 
 function blockAt(position: L.LatLng, bounds: GameBounds): Block | null {
   const x = Math.floor(position.lng)
@@ -51,9 +65,24 @@ function blockScale(blocksPerPixel: number) {
   return steps * magnitude
 }
 
-export function WorldMap({ metadata, worldId }: { metadata: MapMetadata; worldId: string }) {
+export function WorldMap({
+  metadata,
+  worldId,
+  points,
+  selected,
+  onSelect,
+  panel,
+}: {
+  metadata: MapMetadata
+  worldId: string
+  points: PointSummary[]
+  selected: PointSummary | null
+  onSelect: (point: PointSummary, trigger: HTMLElement | null) => void
+  panel: RefObject<HTMLElement | null>
+}) {
   const canvas = useRef<HTMLDivElement>(null)
   const instance = useRef<L.Map>(null)
+  const pointMarkers = useRef(new Map<string, L.Marker>())
   const [hovered, setHovered] = useState<Block | null>(null)
   const [picked, setPicked] = useState<Block | null>(null)
   const [view, setView] = useState({ zoom: metadata.maxZoom, minZoom: metadata.minZoom })
@@ -141,19 +170,9 @@ export function WorldMap({ metadata, worldId }: { metadata: MapMetadata; worldId
         keyboard: false,
       }).addTo(map)
 
-      function alignMarker(zoom: number) {
-        const center = map.project(controlPosition, zoom)
-        const rounded = center.round()
-        const icon = marker.getElement()
-        // Leaflet positions marker icons on whole pixels. Retain the block's
-        // half-pixel center at 1:1 and its subpixel position at overview levels.
-        icon?.style.setProperty('--offset-x', `${center.x - rounded.x}px`)
-        icon?.style.setProperty('--offset-y', `${center.y - rounded.y}px`)
-      }
-
-      alignMarker(map.getZoom())
-      map.on('zoom', () => alignMarker(map.getZoom()))
-      map.on('zoomanim', (event: L.ZoomAnimEvent) => alignMarker(event.zoom))
+      alignMarker(map, marker, map.getZoom())
+      map.on('zoom', () => alignMarker(map, marker, map.getZoom()))
+      map.on('zoomanim', (event: L.ZoomAnimEvent) => alignMarker(map, marker, event.zoom))
     }
 
     const resize = new ResizeObserver(updateLayout)
@@ -175,6 +194,107 @@ export function WorldMap({ metadata, worldId }: { metadata: MapMetadata; worldId
       instance.current = null
     }
   }, [hasControlBlock, maxZoom, metadata, worldId])
+
+  useEffect(() => {
+    const map = instance.current
+    if (!map) return
+
+    const group = L.layerGroup().addTo(map)
+    const markers = pointMarkers.current
+    for (const point of points) {
+      const center = blockCenter(point)
+      if (!blockAt(center, metadata.bounds)) continue
+      const marker = L.marker(center, {
+        icon: L.divIcon({
+          className: `place-marker place-marker--${point.kind}`,
+          iconSize: [44, 44],
+        }),
+      }).addTo(group)
+      const icon = marker.getElement()
+      const tooltip = document.createElement('span')
+      tooltip.textContent = point.name
+      marker.bindTooltip(tooltip, { className: 'place-tooltip', direction: 'top', offset: [0, -15] })
+      icon?.setAttribute('aria-label', point.name)
+
+      function activate() {
+        onSelect(point, icon ?? null)
+      }
+
+      icon?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          event.stopPropagation()
+          activate()
+        }
+      })
+      marker.on('click', activate)
+      markers.set(point.id, marker)
+    }
+
+    const alignPoints = (zoom: number) => {
+      for (const marker of markers.values()) alignMarker(map, marker, zoom)
+    }
+
+    const alignOnZoom = () => alignPoints(map.getZoom())
+    const alignOnAnimation = (event: L.ZoomAnimEvent) => alignPoints(event.zoom)
+    alignOnZoom()
+    map.on('zoom', alignOnZoom)
+    map.on('zoomanim', alignOnAnimation)
+    return () => {
+      map.off('zoom', alignOnZoom)
+      map.off('zoomanim', alignOnAnimation)
+      group.remove()
+      markers.clear()
+    }
+  }, [metadata, points, onSelect])
+
+  useEffect(() => {
+    const map = instance.current
+    const markers = pointMarkers.current
+    for (const [id, marker] of markers) {
+      const active = id === selected?.id
+      const element = marker.getElement()
+      element?.classList.toggle('place-marker--active', active)
+      element?.setAttribute('aria-pressed', String(active))
+      marker.setZIndexOffset(active ? 1000 : 0)
+    }
+    const container = canvas.current
+    const sidebar = panel.current
+    const marker = selected && markers.get(selected.id)
+    if (!map || !container || !sidebar || !marker) return
+    setPicked(selected)
+
+    let frame = 0
+    const keepPointVisible = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const viewport = container.getBoundingClientRect()
+        const card = sidebar.getBoundingClientRect()
+        const overlaps = card.right > viewport.left && card.left < viewport.right
+          && card.bottom > viewport.top && card.top < viewport.bottom
+        const coveredHeight = overlaps ? viewport.bottom - Math.max(card.top, viewport.top) : 0
+        const paddingY = Math.min(26, Math.max(0, Math.floor((viewport.height - coveredHeight - 1) / 2)))
+        map.panInside(marker.getLatLng(), {
+          paddingTopLeft: [26, paddingY],
+          paddingBottomRight: [26, coveredHeight + paddingY],
+          animate: false,
+        })
+      })
+    }
+
+    // Resize after the point details load and adjust for the sheet's final position.
+    // Dragging and zooming the map do not trigger another pan.
+    const resize = new ResizeObserver(keepPointVisible)
+    resize.observe(container)
+    resize.observe(sidebar)
+    sidebar.addEventListener('animationend', keepPointVisible)
+    keepPointVisible()
+    return () => {
+      resize.disconnect()
+      sidebar.removeEventListener('animationend', keepPointVisible)
+      cancelAnimationFrame(frame)
+    }
+  }, [metadata, panel, points, selected])
 
   function showOverview() {
     instance.current?.fitBounds(bounds, { padding: [overviewPadding, overviewPadding], animate: false })

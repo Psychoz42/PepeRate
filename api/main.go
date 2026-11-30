@@ -18,6 +18,7 @@ import (
 	"peperate/internal/database"
 	"peperate/internal/httpapi"
 	"peperate/internal/maps"
+	"peperate/internal/points"
 )
 
 func main() {
@@ -32,8 +33,8 @@ func run() error {
 	if len(os.Args) >= 2 {
 		command = os.Args[1]
 	}
-	if command != "import-map" && (len(os.Args) > 2 || (command != "serve" && command != "migrate")) {
-		return fmt.Errorf("usage: peperate [serve|migrate|import-map]")
+	if command != "import-map" && (len(os.Args) > 2 || (command != "serve" && command != "migrate" && command != "seed-demo")) {
+		return fmt.Errorf("usage: peperate [serve|migrate|import-map|seed-demo]")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -50,14 +51,20 @@ func run() error {
 		return fmt.Errorf("connect to database: %w", err)
 	}
 
-	if command == "import-map" {
+	switch command {
+	case "import-map":
 		return importMap(ctx, db, os.Args[2:])
-	}
-	if command == "migrate" {
+	case "migrate":
 		if err := database.Migrate(ctx, db); err != nil {
 			return err
 		}
 		slog.Info("Database migrations are up to date")
+		return nil
+	case "seed-demo":
+		if err := points.SeedDemo(ctx, db); err != nil {
+			return fmt.Errorf("seed demo points: %w", err)
+		}
+		slog.Info("Demo points are available in mp1")
 		return nil
 	}
 

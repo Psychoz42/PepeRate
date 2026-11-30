@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { PointCard, pointKindLabels, type PointSummary } from './PointCard'
+import { useApi } from './useApi'
 import { WorldMap, type MapMetadata } from './WorldMap'
 
 type World = {
@@ -6,26 +8,14 @@ type World = {
   name: string
 }
 
-type WorldsResponse = {
-  worlds: World[]
-}
-
-type WorldsState =
-  | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'loaded'; worlds: World[] }
-
-type MapState =
-  | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'loaded'; map: MapMetadata | null }
-
 const worldDescriptions: Record<string, string> = {
   mp1: 'Первый мир построек',
   mp2: 'Второй мир построек',
   mf: 'Мир ферм',
   tz: 'Торговая зона',
 }
+
+const noPoints: PointSummary[] = []
 
 function MapMessage({ title, details, onRetry }: { title: string; details?: string; onRetry?: () => void }) {
   return (
@@ -41,105 +31,141 @@ function MapMessage({ title, details, onRetry }: { title: string; details?: stri
 }
 
 function WorldWorkspace({ world }: { world: World }) {
-  const [state, setState] = useState<MapState>({ status: 'loading' })
-  const [request, setRequest] = useState(0)
+  const baseUrl = `/api/v1/worlds/${encodeURIComponent(world.id)}`
+  const mapResource = useApi<{ map: MapMetadata | null }>(`${baseUrl}/map`)
+  const placesResource = useApi<{ points: PointSummary[] }>(`${baseUrl}/points`)
+  const [selected, setSelected] = useState<PointSummary | null>(null)
+  const [mobilePlacesOpen, setMobilePlacesOpen] = useState(false)
+  const panel = useRef<HTMLElement>(null)
+  const placeTrigger = useRef<HTMLElement | null>(null)
+  const placesHeading = useRef<HTMLHeadingElement>(null)
+  const mobilePlacesButton = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    const controller = new AbortController()
+    if (mobilePlacesOpen) placesHeading.current?.focus({ preventScroll: true })
+  }, [mobilePlacesOpen])
 
-    async function loadMap() {
-      try {
-        const response = await fetch(`/api/v1/worlds/${encodeURIComponent(world.id)}/map`, {
-          signal: controller.signal,
-        })
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`)
-        }
-        const data: { map: MapMetadata | null } = await response.json()
-        if (!controller.signal.aborted) {
-          setState({ status: 'loaded', map: data.map })
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setState({ status: 'error' })
-        }
+  const metadata = mapResource.state.status === 'loaded' ? mapResource.state.data.map : null
+  const points = placesResource.state.status === 'loaded' ? placesResource.state.data.points : noPoints
+  const panelOpen = selected !== null || mobilePlacesOpen
+
+  const selectPoint = useCallback((point: PointSummary, trigger: HTMLElement | null) => {
+    placeTrigger.current = trigger
+    setMobilePlacesOpen(false)
+    setSelected(point)
+  }, [])
+
+  function closePanel() {
+    const trigger = placeTrigger.current
+    const previousPoint = selected
+    setSelected(null)
+    setMobilePlacesOpen(false)
+    requestAnimationFrame(() => {
+      if (previousPoint) {
+        const listButton = document.getElementById(`listed-place-${previousPoint.id}`)
+        const focusTarget = trigger?.isConnected ? trigger : listButton
+        focusTarget?.focus({ preventScroll: true })
+        if (focusTarget && focusTarget === document.activeElement) return
       }
-    }
-
-    void loadMap()
-    return () => controller.abort()
-  }, [request, world.id])
-
-  const metadata = state.status === 'loaded' ? state.map : null
-
-  function retry() {
-    setState({ status: 'loading' })
-    setRequest((previous) => previous + 1)
+      mobilePlacesButton.current?.focus({ preventScroll: true })
+    })
   }
 
   return (
     <main className="workspace">
-      <aside className="world-panel" aria-label="Сведения о мире">
-        <div className="world-panel-title">
-          <h1>{world.name}</h1>
-          <p>{worldDescriptions[world.id]}</p>
-        </div>
-        {metadata && (
-          <div className="world-guide">
-            <h2>Управление картой</h2>
-            <p>Перетаскивайте карту. Меняйте масштаб колесом мыши или кнопками + и −.</p>
-            <p>Нажмите на блок, чтобы закрепить его координаты.</p>
-          </div>
+      <aside
+        id="world-panel"
+        ref={panel}
+        className={`world-panel${panelOpen ? ' world-panel--sheet' : ''}${selected ? ' world-panel--detail' : ''}`}
+        aria-labelledby={selected ? 'active-place-title' : 'places-title'}
+        onKeyDown={(event) => {
+          if (panelOpen && event.key === 'Escape') closePanel()
+        }}
+      >
+        {selected ? (
+          <PointCard key={selected.id} selected={selected} world={world} onClose={closePanel} />
+        ) : (
+          <>
+            <div className="world-panel-header">
+              <div className="world-panel-title">
+                <h1>{world.name}</h1>
+                <p>{worldDescriptions[world.id]}</p>
+              </div>
+              <button className="panel-dismiss mobile-dismiss" type="button" aria-label="Закрыть список мест"
+                onClick={closePanel}>×</button>
+            </div>
+            <section className="places-catalog" aria-labelledby="places-title">
+              <div className="places-heading">
+                <h2 id="places-title" tabIndex={-1} ref={placesHeading}>Места</h2>
+                {points.length > 0 && <span>{points.length}</span>}
+              </div>
+              {placesResource.state.status === 'loading' && <p className="empty-state" role="status">Загружаем места…</p>}
+              {placesResource.state.status === 'error' && (
+                <div className="places-error" role="alert">
+                  <p>Не удалось загрузить места.</p>
+                  <button type="button" className="retry" onClick={placesResource.retry}>Повторить</button>
+                </div>
+              )}
+              {placesResource.state.status === 'loaded' && points.length === 0 && (
+                <p className="empty-state">В этом мире пока нет опубликованных мест.</p>
+              )}
+              {points.length > 0 && (
+                <ul className="places-list">
+                  {points.map((point) => (
+                    <li key={point.id}>
+                      <button type="button" id={`listed-place-${point.id}`}
+                        onClick={(event) => selectPoint(point, event.currentTarget)}>
+                        <span className={`place-symbol place-symbol--${point.kind}`} aria-hidden="true" />
+                        <span className="places-list-label">
+                          <strong>{point.name}</strong>
+                          <span>{pointKindLabels[point.kind]}</span>
+                        </span>
+                        <span className="list-chevron" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            {metadata && (
+              <div className="world-guide">
+                <h2>Управление картой</h2>
+                <p>Перетаскивайте карту и меняйте масштаб колесом мыши или кнопками + и −.</p>
+                <p>Нажмите на блок, чтобы закрепить его координаты.</p>
+              </div>
+            )}
+          </>
         )}
       </aside>
       <section className="map-frame" aria-label={`Карта мира ${world.name}`}>
-        {state.status === 'loading' && <MapMessage title="Загружаем карту…" />}
-        {state.status === 'error' && <MapMessage title="Не удалось загрузить карту" onRetry={retry} />}
-        {state.status === 'loaded' && !metadata && (
+        {mapResource.state.status === 'loading' && <MapMessage title="Загружаем карту…" />}
+        {mapResource.state.status === 'error' && (
+          <MapMessage title="Не удалось загрузить карту" onRetry={mapResource.retry} />
+        )}
+        {mapResource.state.status === 'loaded' && !metadata && (
           <MapMessage title="Карта пока не загружена" details="Выберите другой мир в верхней панели." />
         )}
-        {metadata && <WorldMap key={metadata.version} metadata={metadata} worldId={world.id} />}
+        {metadata && (
+          <WorldMap key={metadata.version} metadata={metadata} worldId={world.id} points={points}
+            selected={selected} onSelect={selectPoint} panel={panel} />
+        )}
       </section>
+      <div className="mobile-places-bar" inert={panelOpen}>
+        <span>{worldDescriptions[world.id]}</span>
+        <button type="button" aria-controls="world-panel" aria-expanded={panelOpen}
+          ref={mobilePlacesButton} onClick={() => setMobilePlacesOpen(true)}>
+          Места {points.length > 0 && <span>{points.length}</span>}
+        </button>
+      </div>
     </main>
   )
 }
 
 export function App() {
-  const [state, setState] = useState<WorldsState>({ status: 'loading' })
-  const [request, setRequest] = useState(0)
+  const { state, retry } = useApi<{ worlds: World[] }>('/api/v1/worlds')
   const [selectedId, setSelectedId] = useState<string>()
-
-  useEffect(() => {
-    const controller = new AbortController()
-
-    async function loadWorlds() {
-      try {
-        const response = await fetch('/api/v1/worlds', { signal: controller.signal })
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`)
-        }
-        const data: WorldsResponse = await response.json()
-        if (!controller.signal.aborted) {
-          setState({ status: 'loaded', worlds: data.worlds })
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setState({ status: 'error' })
-        }
-      }
-    }
-
-    void loadWorlds()
-    return () => controller.abort()
-  }, [request])
-
-  const worlds = state.status === 'loaded' ? state.worlds : []
+  const worlds = state.status === 'loaded' ? state.data.worlds : []
   const selected = worlds.find((world) => world.id === selectedId) ?? worlds[0]
-
-  function retry() {
-    setState({ status: 'loading' })
-    setRequest((previous) => previous + 1)
-  }
 
   return (
     <div className="atlas">

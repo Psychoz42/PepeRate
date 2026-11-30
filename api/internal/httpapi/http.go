@@ -40,6 +40,8 @@ func New(db *pgxpool.Pool) http.Handler {
 	mux.HandleFunc("GET /api/v1/health", api.health)
 	mux.HandleFunc("GET /api/v1/worlds", api.worlds)
 	mux.HandleFunc("GET /api/v1/worlds/{id}/map", api.worldMap)
+	mux.HandleFunc("GET /api/v1/worlds/{id}/points", api.worldPoints)
+	mux.HandleFunc("GET /api/v1/worlds/{id}/points/{pointId}", api.pointDetails)
 	return mux
 }
 
