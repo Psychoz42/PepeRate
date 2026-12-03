@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { PlayerProfiles, type ProfileView } from './PlayerProfiles'
 import './account.css'
 
 export type SessionUser = {
@@ -28,6 +29,7 @@ const roleLabels = {
 export function AccountMenu() {
   const [session, setSession] = useState<Session | null>(null)
   const [open, setOpen] = useState(false)
+  const [profileRequest, setProfileRequest] = useState<{ discordId: string; view: ProfileView } | null>(null)
   const [busy, setBusy] = useState(false)
   const [now, setNow] = useState(Date.now)
   const [notice, setNotice] = useState(() => {
@@ -94,6 +96,12 @@ export function AccountMenu() {
     finally { setBusy(false) }
   }
 
+  function showProfile(view: ProfileView) {
+    if (!user) return
+    setOpen(false)
+    setProfileRequest({ discordId: user.discordId, view })
+  }
+
   if (!session?.loginAvailable && !notice) return null
   return (
     <div className="account-menu" ref={menu} onKeyDown={e => {
@@ -110,6 +118,8 @@ export function AccountMenu() {
           <strong>@{user.username}</strong>
           <p>{roleLabels[user.roleStatus]}</p>
           {user.isAdmin && <p>Администратор сайта</p>}
+          <button type="button" aria-haspopup="dialog" onClick={() => showProfile('me')}>Мой профиль</button>
+          <button type="button" aria-haspopup="dialog" onClick={() => showProfile('search')}>Поиск игроков</button>
           {canRecheck && <button type="button" disabled={busy || seconds > 0} onClick={() => act('role/recheck')}>
             {seconds > 0 ? `Проверить через ${seconds} с` : 'Проверить роль'}
           </button>}
@@ -118,6 +128,16 @@ export function AccountMenu() {
         {notice && <div role="status"><p>{notice}</p>
           <button type="button" onClick={() => setNotice('')}>Закрыть</button></div>}
       </div>}
+      {user && (
+        <PlayerProfiles key={user.discordId}
+          requestedView={profileRequest?.discordId === user.discordId ? profileRequest.view : null}
+          onClose={() => {
+            setOpen(false)
+            setProfileRequest(null)
+            requestAnimationFrame(() => { toggle.current?.focus() })
+          }}
+        />
+      )}
     </div>
   )
 }
