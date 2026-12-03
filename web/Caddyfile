@@ -1,3 +1,15 @@
+{
+	log default {
+		format filter {
+			request>uri query {
+				delete code
+				delete state
+			}
+			request>headers>Referer delete
+		}
+	}
+}
+
 :80 {
 	encode zstd gzip
 	header X-Content-Type-Options nosniff

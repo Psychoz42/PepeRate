@@ -10,11 +10,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"peperate/internal/auth"
 	"peperate/internal/maps"
 )
 
 type api struct {
-	db *pgxpool.Pool
+	db   *pgxpool.Pool
+	auth *auth.Service
 }
 
 type world struct {
@@ -35,8 +37,9 @@ type errorResponse struct {
 }
 
 func New(db *pgxpool.Pool) http.Handler {
-	api := api{db: db}
+	api := api{db: db, auth: auth.New(db)}
 	mux := http.NewServeMux()
+	api.auth.Register(mux)
 	mux.HandleFunc("GET /api/v1/health", api.health)
 	mux.HandleFunc("GET /api/v1/worlds", api.worlds)
 	mux.HandleFunc("GET /api/v1/worlds/{id}/map", api.worldMap)

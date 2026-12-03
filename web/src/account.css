@@ -1,0 +1,49 @@
+.account-menu {
+  position: relative;
+  min-width: 0;
+  max-width: 15rem;
+}
+
+.account-trigger, .account-panel button {
+  display: block;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 9px 13px;
+  overflow: hidden;
+  border: 1px solid #486448;
+  border-radius: 8px;
+  background: #243729;
+  color: var(--accent);
+  line-height: 1.35;
+  font-family: inherit;
+  font-size: .84rem;
+  font-weight: 600;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-trigger:hover, .account-panel button:enabled:hover { background: #304936; }
+.account-panel button:disabled { opacity: .66; }
+.account-panel {
+  position: absolute;
+  z-index: 1100;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  width: min(250px, calc(100vw - 24px));
+  gap: 9px;
+  padding: 15px;
+  border: 1px solid #486448;
+  border-radius: 10px;
+  background: #1b2920;
+  box-shadow: 0 8px 20px #0006;
+  overflow-wrap: anywhere;
+}
+.account-panel p { margin: 0; color: var(--muted); font-size: .85rem; }
+.account-panel [role="status"] button { margin-top: 8px; }
+@media (max-width: 720px) {
+  .account-menu { margin-left: auto; max-width: min(47%, 15rem); }
+  .topbar:has(.account-menu) .world-nav { width: 100%; order: 1; }
+  .topbar:has(.account-menu) .world-list { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .topbar:has(.account-menu) .brand span { display: none; }
+}

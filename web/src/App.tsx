@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AccountMenu } from './AccountMenu'
 import { PointCard, pointKindLabels, type PointSummary } from './PointCard'
 import { useApi } from './useApi'
 import { WorldMap, type MapMetadata } from './WorldMap'
@@ -191,6 +192,7 @@ export function App() {
             </ul>
           </nav>
         )}
+        <AccountMenu />
       </header>
       {selected ? (
         <WorldWorkspace key={selected.id} world={selected} />
