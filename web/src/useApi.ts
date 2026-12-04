@@ -5,7 +5,7 @@ type ApiState<T> =
   | { status: 'error' }
   | { status: 'loaded'; data: T }
 
-export function useApi<T>(url: string) {
+export function useApi<T>(url: string, refresh = 0) {
   const [state, setState] = useState<ApiState<T>>({ status: 'loading' })
   const [request, setRequest] = useState(0)
 
@@ -25,7 +25,7 @@ export function useApi<T>(url: string) {
 
     void load()
     return () => controller.abort()
-  }, [request, url])
+  }, [refresh, request, url])
 
   function retry() {
     setState({ status: 'loading' })

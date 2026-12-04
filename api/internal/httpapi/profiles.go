@@ -33,8 +33,12 @@ func (api api) registerProfiles(mux *http.ServeMux, skinService *skins.Service) 
 }
 
 func (api api) withProfileSession(handler func(http.ResponseWriter, *http.Request, *auth.User)) http.HandlerFunc {
+	return api.withSession(5*time.Second, handler)
+}
+
+func (api api) withSession(timeout time.Duration, handler func(http.ResponseWriter, *http.Request, *auth.User)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPut && !api.auth.SameOrigin(r) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !api.auth.SameOrigin(r) {
 			writeJSON(w, http.StatusForbidden, errorResponse{Error: "invalid_origin"})
 			return
 		}
@@ -47,7 +51,7 @@ func (api api) withProfileSession(handler func(http.ResponseWriter, *http.Reques
 			writeJSON(w, http.StatusUnauthorized, errorResponse{Error: "login_required"})
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 		handler(w, r.WithContext(ctx), user)
 	}

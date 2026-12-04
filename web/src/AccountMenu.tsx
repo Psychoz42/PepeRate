@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PlayerProfiles, type ProfileView } from './PlayerProfiles'
+import type { PointMenuView } from './PointSubmissions'
 import './account.css'
 
 export type SessionUser = {
@@ -11,7 +12,7 @@ export type SessionUser = {
   nextRoleCheckAt: string
 }
 
-type Session = { loginAvailable: boolean; user: SessionUser | null }
+export type Session = { loginAvailable: boolean; user: SessionUser | null }
 
 const callbackErrors: Record<string, string> = {
   denied: 'Вы отменили вход через Discord.',
@@ -26,8 +27,11 @@ const roleLabels = {
   stale: 'Требуется новая проверка роли',
 }
 
-export function AccountMenu() {
-  const [session, setSession] = useState<Session | null>(null)
+export function AccountMenu({ session, onSession, onPointMenu }: {
+  session: Session | null
+  onSession: (session: Session) => void
+  onPointMenu: (view: PointMenuView) => void
+}) {
   const [open, setOpen] = useState(false)
   const [profileRequest, setProfileRequest] = useState<{ discordId: string; view: ProfileView } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -42,8 +46,8 @@ export function AccountMenu() {
     const response = await fetch('/api/v1/auth/session', { signal, cache: 'no-store' })
     if (!response.ok) throw new Error()
     const result: Session = await response.json()
-    if (!signal?.aborted) { setSession(result); setNow(Date.now()) }
-  }, [])
+    if (!signal?.aborted) { onSession(result); setNow(Date.now()) }
+  }, [onSession])
 
   useEffect(() => {
     const url = new URL(location.href)
@@ -102,6 +106,12 @@ export function AccountMenu() {
     setProfileRequest({ discordId: user.discordId, view })
   }
 
+  function showPoints(view: PointMenuView) {
+    setOpen(false)
+    toggle.current?.focus()
+    onPointMenu(view)
+  }
+
   if (!session?.loginAvailable && !notice) return null
   return (
     <div className="account-menu" ref={menu} onKeyDown={e => {
@@ -120,6 +130,14 @@ export function AccountMenu() {
           {user.isAdmin && <p>Администратор сайта</p>}
           <button type="button" aria-haspopup="dialog" onClick={() => showProfile('me')}>Мой профиль</button>
           <button type="button" aria-haspopup="dialog" onClick={() => showProfile('search')}>Поиск игроков</button>
+          {user.isPlayer && (
+            <button type="button" aria-haspopup="dialog" onClick={() => showPoints('create')}>Предложить место</button>
+          )}
+          <button type="button" aria-haspopup="dialog" onClick={() => showPoints('mine')}>Мои заявки</button>
+          {user.isAdmin && <>
+            <button type="button" aria-haspopup="dialog" onClick={() => showPoints('adminCreate')}>Создать точку</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => showPoints('moderation')}>Модерация точек</button>
+          </>}
           {canRecheck && <button type="button" disabled={busy || seconds > 0} onClick={() => act('role/recheck')}>
             {seconds > 0 ? `Проверить через ${seconds} с` : 'Проверить роль'}
           </button>}

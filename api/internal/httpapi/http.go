@@ -16,8 +16,9 @@ import (
 )
 
 type api struct {
-	db   *pgxpool.Pool
-	auth *auth.Service
+	db             *pgxpool.Pool
+	auth           *auth.Service
+	photoDirectory string
 }
 
 type world struct {
@@ -38,10 +39,15 @@ type errorResponse struct {
 }
 
 func New(db *pgxpool.Pool) http.Handler {
-	api := api{db: db, auth: auth.New(db)}
+	return newHandler(db, "/var/lib/peperate/private/point-photos")
+}
+
+func newHandler(db *pgxpool.Pool, photoDirectory string) http.Handler {
+	api := api{db: db, auth: auth.New(db), photoDirectory: photoDirectory}
 	mux := http.NewServeMux()
 	api.auth.Register(mux)
 	api.registerProfiles(mux, skins.NewService())
+	api.registerSubmissions(mux)
 	mux.HandleFunc("GET /api/v1/health", api.health)
 	mux.HandleFunc("GET /api/v1/worlds", api.worlds)
 	mux.HandleFunc("GET /api/v1/worlds/{id}/map", api.worldMap)

@@ -14,7 +14,7 @@
 	encode zstd gzip
 	header X-Content-Type-Options nosniff
 
-	@api path /api /api/*
+	@api path /api /api/* /public/point-photos/*
 	handle @api {
 		reverse_proxy api:8080
 	}

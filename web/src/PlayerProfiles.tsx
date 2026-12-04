@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useApi } from './useApi'
 import './profiles.css'
 
 export type ProfileView = 'me' | 'search'
 
-type PlayerProfile = {
+export type PlayerProfile = {
   discordId: string
   discordUsername: string
   minecraftUsername: string
@@ -12,7 +12,7 @@ type PlayerProfile = {
 
 const profilesUrl = '/api/v1/profiles'
 const minecraftUsernamePattern = /^[a-zA-Z0-9_]{3,16}$/
-const searchPattern = /^@?[a-zA-Z0-9_.]{1,32}$/
+export const searchPattern = /^@?[a-zA-Z0-9_.]{1,32}$/
 
 export function PlayerProfiles({ requestedView, onClose }: {
   requestedView: ProfileView | null
@@ -44,8 +44,14 @@ export function PlayerProfiles({ requestedView, onClose }: {
   )
 }
 
-function ProfileDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function ProfileDialog({ title, onClose, children, className = '' }: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  className?: string
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
 
   useEffect(() => {
     const element = dialog.current
@@ -56,14 +62,14 @@ function ProfileDialog({ title, onClose, children }: { title: string; onClose: (
 
   return (
     <dialog
-      className="profile-dialog"
-      aria-labelledby="profile-dialog-title"
+      className={`profile-dialog ${className}`}
+      aria-labelledby={titleId}
       ref={dialog}
       onCancel={(event) => { event.preventDefault(); onClose() }}
       onKeyDown={(event) => event.stopPropagation()}
     >
       <header className="profile-dialog-header">
-        <h2 id="profile-dialog-title">{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <button className="panel-dismiss" type="button" aria-label="Закрыть" onClick={onClose}>×</button>
       </header>
       {children}
@@ -215,7 +221,7 @@ function PlayerDirectory({ onClose }: { onClose: () => void }) {
             <button type="submit" className="profile-button" disabled={!valid}>Найти</button>
           </div>
         </form>
-        {search && <PlayerResults key={search} query={search} onSelect={setSelectedId} />}
+        {search && <PlayerResults key={search} query={search} onSelect={(profile) => setSelectedId(profile.discordId)} />}
       </div>
       {selectedId && (
         <div className="profile-selection">
@@ -230,7 +236,11 @@ function PlayerDirectory({ onClose }: { onClose: () => void }) {
   )
 }
 
-function PlayerResults({ query, onSelect }: { query: string; onSelect: (discordId: string) => void }) {
+export function PlayerResults({ query, onSelect, excludeIds = [] }: {
+  query: string
+  onSelect: (profile: PlayerProfile) => void
+  excludeIds?: string[]
+}) {
   const results = useApi<{ profiles: PlayerProfile[] }>(`${profilesUrl}?${new URLSearchParams({ q: query })}`)
   if (results.state.status === 'error') {
     return <ProfileRetry message="Не удалось найти игроков." onRetry={results.retry} />
@@ -241,7 +251,9 @@ function PlayerResults({ query, onSelect }: { query: string; onSelect: (discordI
     <ul className="profile-results" aria-label="Найденные игроки">
       {results.state.data.profiles.map((profile) => (
         <li key={profile.discordId}>
-          <button type="button" onClick={() => onSelect(profile.discordId)}><ProfileNames profile={profile} /></button>
+          <button type="button" disabled={excludeIds.includes(profile.discordId)} onClick={() => onSelect(profile)}>
+            <ProfileNames profile={profile} />
+          </button>
         </li>
       ))}
     </ul>

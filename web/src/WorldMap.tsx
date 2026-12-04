@@ -71,6 +71,7 @@ export function WorldMap({
   points,
   selected,
   onSelect,
+  onPick,
   panel,
 }: {
   metadata: MapMetadata
@@ -78,6 +79,7 @@ export function WorldMap({
   points: PointSummary[]
   selected: PointSummary | null
   onSelect: (point: PointSummary, trigger: HTMLElement | null) => void
+  onPick: (worldId: string, block: Block) => void
   panel: RefObject<HTMLElement | null>
 }) {
   const canvas = useRef<HTMLDivElement>(null)
@@ -139,7 +141,10 @@ export function WorldMap({
 
     function pickBlock(event: L.LeafletMouseEvent) {
       const block = blockAt(event.latlng, metadata.bounds)
-      if (block) setPicked(block)
+      if (block) {
+        setPicked(block)
+        onPick(worldId, block)
+      }
     }
 
     updateLayout()
@@ -193,7 +198,7 @@ export function WorldMap({
       map.remove()
       instance.current = null
     }
-  }, [hasControlBlock, maxZoom, metadata, worldId])
+  }, [hasControlBlock, maxZoom, metadata, onPick, worldId])
 
   useEffect(() => {
     const map = instance.current
@@ -305,6 +310,7 @@ export function WorldMap({
     if (!map) return
     map.setView(controlPosition, Math.max(map.getZoom(), metadata.maxZoom + 2), { animate: false })
     setPicked(controlBlock)
+    onPick(worldId, controlBlock)
   }
 
   const coordinate = hovered ?? picked

@@ -1,0 +1,203 @@
+.point-dialog {
+  width: min(590px, calc(100vw - 24px));
+}
+
+.point-dialog .profile-error {
+  color: #ffbcb0;
+}
+
+.point-editor fieldset,
+.point-decision {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.point-editor fieldset + fieldset,
+.point-decision {
+  padding-top: 9px;
+  border-top: 1px solid #394d3e;
+}
+
+.point-editor legend {
+  padding: 0 8px 0 0;
+  font-weight: 650;
+}
+
+.point-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.point-editor label,
+.point-decision label {
+  display: grid;
+  gap: 5px;
+}
+
+.point-editor select,
+.point-editor textarea,
+.point-decision textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 1px solid #486448;
+  border-radius: 8px;
+  background: #141e17;
+  color: inherit;
+  font: inherit;
+}
+
+.point-editor textarea,
+.point-decision textarea {
+  resize: vertical;
+}
+
+.point-editor select:focus-visible,
+.point-editor textarea:focus-visible,
+.point-decision textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.point-editor .point-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 4px 0;
+}
+
+.point-check input[type='checkbox'] {
+  width: 19px;
+  min-height: 19px;
+  flex: 0 0 19px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.point-author-list,
+.point-existing-photos,
+.point-queue {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.point-author-list li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 4px 8px;
+  border: 1px solid #394d3e;
+  border-radius: 8px;
+  font-size: .88rem;
+  overflow-wrap: anywhere;
+}
+
+.point-author-list small {
+  color: var(--muted);
+}
+
+.point-existing-photos img {
+  width: 72px;
+  height: 50px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+.point-queue button {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  padding: 11px;
+  border: 1px solid #486448;
+  border-radius: 8px;
+  background: #202f24;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.point-queue button:hover {
+  background: #304936;
+}
+
+.point-queue span,
+.point-queue time,
+.point-review figcaption {
+  color: var(--muted);
+  font-size: .83rem;
+}
+
+.point-review {
+  display: grid;
+  gap: 13px;
+}
+
+.point-review > button {
+  justify-self: start;
+}
+
+.point-review h3,
+.point-review h4,
+.point-review p {
+  overflow-wrap: anywhere;
+}
+
+.point-review h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.point-review h4 {
+  margin: 0 0 6px;
+}
+
+.point-submission-description {
+  white-space: pre-wrap;
+}
+
+.point-review-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+}
+
+.point-review-photos figure {
+  margin: 0;
+}
+
+.point-review-photos a {
+  display: block;
+}
+
+.point-review-photos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+.point-edit-trigger {
+  width: 100%;
+}
+
+@media (max-width: 430px) {
+  .point-editor input,
+  .point-editor select,
+  .point-editor textarea,
+  .point-decision textarea {
+    font-size: 16px;
+  }
+}

@@ -31,6 +31,9 @@
   right: 0;
   display: grid;
   width: min(250px, calc(100vw - 24px));
+  max-height: calc(100dvh - 70px);
+  overflow: auto;
+  overscroll-behavior: contain;
   gap: 9px;
   padding: 15px;
   border: 1px solid #486448;

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import type { SessionUser } from './AccountMenu'
+import type { EditSnapshot } from './pointSubmissionApi'
 import { useApi } from './useApi'
 
 export type PointKind = 'public_space' | 'build'
@@ -98,14 +100,19 @@ export function PointCard({
   selected,
   world,
   onClose,
+  pointRefresh,
+  user,
+  onEdit,
 }: {
   selected: PointSummary
   world: { id: string; name: string }
   onClose: () => void
+  pointRefresh: number
+  user?: SessionUser | null
+  onEdit: (pointId: string, snapshot: EditSnapshot) => void
 }) {
-  const { state, retry } = useApi<{ point: PointDetails }>(
-    `/api/v1/worlds/${encodeURIComponent(world.id)}/points/${encodeURIComponent(selected.id)}`,
-  )
+  const url = `/api/v1/worlds/${encodeURIComponent(world.id)}/points/${encodeURIComponent(selected.id)}`
+  const { state, retry } = useApi<{ point: PointDetails }>(url, pointRefresh)
   const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => {
@@ -165,10 +172,23 @@ export function PointCard({
                 </ul>
               </section>
             )}
+            {(user?.isPlayer || user?.isAdmin) && (
+              <PointEditButton key={`${user.discordId}-${pointRefresh}`} url={url} onEdit={(snapshot) => onEdit(point.id, snapshot)} />
+            )}
             <Reviews reviews={point.reviews} />
           </>
         )}
       </div>
     </>
+  )
+}
+
+function PointEditButton({ url, onEdit }: { url: string; onEdit: (snapshot: EditSnapshot) => void }) {
+  const { state } = useApi<EditSnapshot>(`${url}/edit`)
+  if (state.status !== 'loaded') return null
+  const snapshot = state.data
+  return (
+    <button className="profile-button profile-button--quiet point-edit-trigger" type="button" aria-haspopup="dialog"
+      onClick={() => onEdit(snapshot)}>Предложить изменение</button>
   )
 }

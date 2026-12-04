@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AccountMenu } from './AccountMenu'
+import { AccountMenu, type Session, type SessionUser } from './AccountMenu'
 import { PointCard, pointKindLabels, type PointSummary } from './PointCard'
+import { PointSubmissions, type PointView } from './PointSubmissions'
+import type { EditSnapshot, PointBlock } from './pointSubmissionApi'
 import { useApi } from './useApi'
 import { WorldMap, type MapMetadata } from './WorldMap'
 
@@ -31,11 +33,17 @@ function MapMessage({ title, details, onRetry }: { title: string; details?: stri
   )
 }
 
-function WorldWorkspace({ world }: { world: World }) {
+function WorldWorkspace({ world, user, pointsRefresh, onPick, onEdit }: {
+  world: World
+  user?: SessionUser | null
+  pointsRefresh: number
+  onPick: (worldId: string, block: PointBlock) => void
+  onEdit: (pointId: string, snapshot: EditSnapshot) => void
+}) {
   const baseUrl = `/api/v1/worlds/${encodeURIComponent(world.id)}`
   const mapResource = useApi<{ map: MapMetadata | null }>(`${baseUrl}/map`)
-  const placesResource = useApi<{ points: PointSummary[] }>(`${baseUrl}/points`)
-  const [selected, setSelected] = useState<PointSummary | null>(null)
+  const placesResource = useApi<{ points: PointSummary[] }>(`${baseUrl}/points`, pointsRefresh)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [mobilePlacesOpen, setMobilePlacesOpen] = useState(false)
   const panel = useRef<HTMLElement>(null)
   const placeTrigger = useRef<HTMLElement | null>(null)
@@ -48,18 +56,19 @@ function WorldWorkspace({ world }: { world: World }) {
 
   const metadata = mapResource.state.status === 'loaded' ? mapResource.state.data.map : null
   const points = placesResource.state.status === 'loaded' ? placesResource.state.data.points : noPoints
+  const selected = points.find((point) => point.id === selectedId) ?? null
   const panelOpen = selected !== null || mobilePlacesOpen
 
   const selectPoint = useCallback((point: PointSummary, trigger: HTMLElement | null) => {
     placeTrigger.current = trigger
     setMobilePlacesOpen(false)
-    setSelected(point)
+    setSelectedId(point.id)
   }, [])
 
   function closePanel() {
     const trigger = placeTrigger.current
     const previousPoint = selected
-    setSelected(null)
+    setSelectedId(null)
     setMobilePlacesOpen(false)
     requestAnimationFrame(() => {
       if (previousPoint) {
@@ -84,7 +93,8 @@ function WorldWorkspace({ world }: { world: World }) {
         }}
       >
         {selected ? (
-          <PointCard key={selected.id} selected={selected} world={world} onClose={closePanel} />
+          <PointCard key={selected.id} selected={selected} world={world} onClose={closePanel}
+            pointRefresh={pointsRefresh} user={user} onEdit={onEdit} />
         ) : (
           <>
             <div className="world-panel-header">
@@ -148,7 +158,7 @@ function WorldWorkspace({ world }: { world: World }) {
         )}
         {metadata && (
           <WorldMap key={metadata.version} metadata={metadata} worldId={world.id} points={points}
-            selected={selected} onSelect={selectPoint} panel={panel} />
+            selected={selected} onSelect={selectPoint} onPick={onPick} panel={panel} />
         )}
       </section>
       <div className="mobile-places-bar" inert={panelOpen}>
@@ -165,8 +175,14 @@ function WorldWorkspace({ world }: { world: World }) {
 export function App() {
   const { state, retry } = useApi<{ worlds: World[] }>('/api/v1/worlds')
   const [selectedId, setSelectedId] = useState<string>()
+  const [session, setSession] = useState<Session | null>(null)
+  const [pointView, setPointView] = useState<PointView>()
+  const [pointsRefresh, setPointsRefresh] = useState(0)
+  const [picked, setPicked] = useState<{ worldId: string; block: PointBlock }>()
   const worlds = state.status === 'loaded' ? state.data.worlds : []
   const selected = worlds.find((world) => world.id === selectedId) ?? worlds[0]
+
+  const pickBlock = useCallback((worldId: string, block: PointBlock) => setPicked({ worldId, block }), [])
 
   return (
     <div className="atlas">
@@ -183,7 +199,10 @@ export function App() {
                   <button
                     type="button"
                     aria-pressed={selected?.id === world.id}
-                    onClick={() => setSelectedId(world.id)}
+                    onClick={() => {
+                      if (world.id !== selected?.id) setPicked(undefined)
+                      setSelectedId(world.id)
+                    }}
                   >
                     {world.name}
                   </button>
@@ -192,16 +211,22 @@ export function App() {
             </ul>
           </nav>
         )}
-        <AccountMenu />
+        <AccountMenu session={session} onSession={setSession} onPointMenu={(mode) => setPointView({ mode })} />
       </header>
       {selected ? (
-        <WorldWorkspace key={selected.id} world={selected} />
+        <WorldWorkspace key={selected.id} world={selected} user={session?.user} pointsRefresh={pointsRefresh}
+          onPick={pickBlock} onEdit={(pointId, snapshot) => setPointView({ mode: 'edit', pointId, snapshot })} />
       ) : (
         <main className="catalog-state">
           {state.status === 'loading' && <MapMessage title="Загружаем миры…" />}
           {state.status === 'error' && <MapMessage title="Не удалось загрузить миры" onRetry={retry} />}
           {state.status === 'loaded' && <MapMessage title="Список миров пуст" />}
         </main>
+      )}
+      {selected && session?.user && pointView && (
+        <PointSubmissions key={session.user.discordId} initialView={pointView} user={session.user}
+          worldId={selected.id} worlds={worlds} block={picked?.worldId === selected.id ? picked.block : undefined}
+          onClose={() => setPointView(undefined)} onPublished={() => setPointsRefresh((revision) => revision + 1)} />
       )}
     </div>
   )
