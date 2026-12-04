@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PlayerProfiles, type ProfileView } from './PlayerProfiles'
 import type { PointMenuView } from './PointSubmissions'
+import { discordLoginUrl } from './reviewApi'
 import './account.css'
 
 export type SessionUser = {
@@ -27,10 +28,11 @@ const roleLabels = {
   stale: 'Требуется новая проверка роли',
 }
 
-export function AccountMenu({ session, onSession, onPointMenu }: {
+export function AccountMenu({ session, onSession, onPointMenu, onReviewMenu }: {
   session: Session | null
   onSession: (session: Session) => void
   onPointMenu: (view: PointMenuView) => void
+  onReviewMenu: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [profileRequest, setProfileRequest] = useState<{ discordId: string; view: ProfileView } | null>(null)
@@ -122,7 +124,7 @@ export function AccountMenu({ session, onSession, onPointMenu }: {
           onClick={() => { setOpen(!open); setNow(Date.now()); if (!open) load().catch(() => setNotice('Нет связи с сайтом.')) }}>
           @{user.username}
         </button>
-      ) : session?.loginAvailable && <a className="account-trigger" href="/api/v1/auth/discord/login">Войти через Discord</a>}
+      ) : session?.loginAvailable && <a className="account-trigger" href={discordLoginUrl}>Войти через Discord</a>}
       {((open && user) || notice) && <div className="account-panel">
         {open && user && <>
           <strong>@{user.username}</strong>
@@ -137,6 +139,11 @@ export function AccountMenu({ session, onSession, onPointMenu }: {
           {user.isAdmin && <>
             <button type="button" aria-haspopup="dialog" onClick={() => showPoints('adminCreate')}>Создать точку</button>
             <button type="button" aria-haspopup="dialog" onClick={() => showPoints('moderation')}>Модерация точек</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => {
+              setOpen(false)
+              toggle.current?.focus()
+              onReviewMenu()
+            }}>Модерация отзывов</button>
           </>}
           {canRecheck && <button type="button" disabled={busy || seconds > 0} onClick={() => act('role/recheck')}>
             {seconds > 0 ? `Проверить через ${seconds} с` : 'Проверить роль'}

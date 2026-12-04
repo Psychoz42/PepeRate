@@ -141,6 +141,11 @@ type profileTest struct {
 
 func newProfileTest(t *testing.T) profileTest {
 	t.Helper()
+	return newProfileTestWithSetup(t, nil)
+}
+
+func newProfileTestWithSetup(t *testing.T, beforeMigrations func(*pgxpool.Pool)) profileTest {
+	t.Helper()
 	dsn := os.Getenv("PEPERATE_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("set PEPERATE_TEST_DATABASE_URL for PostgreSQL integration tests")
@@ -173,6 +178,9 @@ func newProfileTest(t *testing.T) profileTest {
 		t.Fatal("cannot use test schema")
 	}
 	t.Cleanup(db.Close)
+	if beforeMigrations != nil {
+		beforeMigrations(db)
+	}
 	if err := database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}

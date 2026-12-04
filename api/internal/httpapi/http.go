@@ -48,6 +48,7 @@ func newHandler(db *pgxpool.Pool, photoDirectory string) http.Handler {
 	api.auth.Register(mux)
 	api.registerProfiles(mux, skins.NewService())
 	api.registerSubmissions(mux)
+	api.registerReviews(mux)
 	mux.HandleFunc("GET /api/v1/health", api.health)
 	mux.HandleFunc("GET /api/v1/worlds", api.worlds)
 	mux.HandleFunc("GET /api/v1/worlds/{id}/map", api.worldMap)

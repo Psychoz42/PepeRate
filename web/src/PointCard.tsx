@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SessionUser } from './AccountMenu'
+import type { Session } from './AccountMenu'
+import { PointReview, ReviewStars } from './PointReview'
 import type { EditSnapshot } from './pointSubmissionApi'
+import type { ReviewDraft } from './reviewDraft'
 import { useApi } from './useApi'
 
 export type PointKind = 'public_space' | 'build'
@@ -72,8 +74,7 @@ function Coordinates({ point }: { point: PointSummary }) {
 
 function Reviews({ reviews }: { reviews: Review[] }) {
   return (
-    <section className="place-section" aria-labelledby="place-reviews-title">
-      <h3 id="place-reviews-title">Отзывы</h3>
+    <>
       {reviews.length === 0 ? (
         <p className="empty-state">Отзывов пока нет.</p>
       ) : (
@@ -82,17 +83,14 @@ function Reviews({ reviews }: { reviews: Review[] }) {
             <li key={review.id} className="review">
               <div className="review-header">
                 <strong>{review.author ?? 'Гость'}</strong>
-                <span className="review-stars" role="img" aria-label={`${review.rating} из 5`}>
-                  <span aria-hidden="true">{'★'.repeat(review.rating)}</span>
-                  <span className="review-unfilled" aria-hidden="true">{'☆'.repeat(5 - review.rating)}</span>
-                </span>
+                <ReviewStars rating={review.rating} />
               </div>
               {review.text && <p>{review.text}</p>}
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </>
   )
 }
 
@@ -101,19 +99,26 @@ export function PointCard({
   world,
   onClose,
   pointRefresh,
-  user,
+  reviewsRefresh,
+  session,
+  reviewDraft,
   onEdit,
+  onReviewComplete,
 }: {
   selected: PointSummary
   world: { id: string; name: string }
   onClose: () => void
   pointRefresh: number
-  user?: SessionUser | null
+  reviewsRefresh: number
+  session: Session | null
+  reviewDraft?: ReviewDraft
   onEdit: (pointId: string, snapshot: EditSnapshot) => void
+  onReviewComplete: (published: boolean) => void
 }) {
   const url = `/api/v1/worlds/${encodeURIComponent(world.id)}/points/${encodeURIComponent(selected.id)}`
-  const { state, retry } = useApi<{ point: PointDetails }>(url, pointRefresh)
+  const { state, retry } = useApi<{ point: PointDetails }>(url, pointRefresh + reviewsRefresh)
   const heading = useRef<HTMLHeadingElement>(null)
+  const user = session?.user
 
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
@@ -175,7 +180,12 @@ export function PointCard({
             {(user?.isPlayer || user?.isAdmin) && (
               <PointEditButton key={`${user.discordId}-${pointRefresh}`} url={url} onEdit={(snapshot) => onEdit(point.id, snapshot)} />
             )}
-            <Reviews reviews={point.reviews} />
+            <section className="place-section" aria-labelledby="place-reviews-title">
+              <h3 id="place-reviews-title">Отзывы</h3>
+              <PointReview pointId={point.id} worldId={world.id} session={session} initialDraft={reviewDraft}
+                onComplete={onReviewComplete} />
+              <Reviews reviews={point.reviews} />
+            </section>
           </>
         )}
       </div>
