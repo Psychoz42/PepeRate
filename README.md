@@ -12,6 +12,31 @@ docker compose up --build
 
 Откройте [localhost:8080](http://localhost:8080). Если порт занят, задайте `$env:PEPERATE_HTTP_PORT = '8081'` в той же консоли перед запуском. PostgreSQL запускается первым, затем Compose выполняет миграции и поднимает API и Caddy. Только Caddy публикует порт на хосте.
 
+### Если Docker не запускается после перезагрузки этого ПК
+
+Проверьте `docker version`. Если в выводе есть версия Server, переходите к `docker compose up -d`. Если движок недоступен и повторился знакомый сбой Docker Desktop, полностью закройте Docker Desktop через меню в трее. Для восстановления на этом ПК помогало переименование двух служебных каталогов с сохранением копий. Выполните в PowerShell после выхода из Docker Desktop.
+
+```powershell
+if (Get-Process 'Docker Desktop','com.docker.backend' -ErrorAction SilentlyContinue) {
+    throw 'Дождитесь полного завершения Docker Desktop'
+}
+$localRoot = (Resolve-Path -LiteralPath $env:LOCALAPPDATA).Path
+$stamp = Get-Date -Format yyyyMMdd-HHmmss
+foreach ($relative in @('docker-secrets-engine', 'Docker\run')) {
+    $path = Join-Path $localRoot $relative
+    if (Test-Path -LiteralPath $path -PathType Container) {
+        $dir = Get-Item -LiteralPath $path -Force
+        if ($dir.FullName -ne $path -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Проверьте путь к служебной папке: $path"
+        }
+        Rename-Item -LiteralPath $dir.FullName -NewName ($dir.Name + '.peperate-backup-' + $stamp) -ErrorAction Stop
+    }
+}
+docker desktop start --detach
+```
+
+Когда `docker version` снова показывает Server, запустите `docker compose up -d` из корня проекта и проверьте сайт по командам ниже. Папки с суффиксом даты остаются рядом с исходными, именованные тома Compose сохраняются.
+
 ## Сборка и проверки
 
 Во второй консоли проверьте API и состояние контейнеров.
