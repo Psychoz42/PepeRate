@@ -174,8 +174,17 @@ func TestPointSubmissionPublicationAndPrivatePhotos(t *testing.T) {
 	assertStatus(t, test.get(adminPointPath+"/point-submissions", test.owner), http.StatusForbidden)
 	assertStatus(t, test.decide(created.ID, `{"decision":"approve"}`, test.owner), http.StatusForbidden)
 
-	approved := readTestJSON[points.SubmissionResult](t, test.decide(created.ID, `{"decision":"approve"}`, test.admin))
-	again := readTestJSON[points.SubmissionResult](t, test.decide(created.ID, `{"decision":"approve"}`, test.admin))
+	decisions := make(chan *httptest.ResponseRecorder, 2)
+	start := make(chan struct{})
+	for range 2 {
+		go func() {
+			<-start
+			decisions <- test.decide(created.ID, `{"decision":"approve"}`, test.admin)
+		}()
+	}
+	close(start)
+	approved := readTestJSON[points.SubmissionResult](t, <-decisions)
+	again := readTestJSON[points.SubmissionResult](t, <-decisions)
 	if approved.PointID == nil || again.PointID == nil || approved.Status != "approved" || *approved.PointID != *again.PointID {
 		t.Fatalf("approval replay failed: %+v, %+v", approved, again)
 	}
@@ -185,6 +194,18 @@ func TestPointSubmissionPublicationAndPrivatePhotos(t *testing.T) {
 	}
 	assertStatus(t, test.get(publicURL, nil), http.StatusOK)
 	assertStatus(t, test.get(privateURL, nil), http.StatusUnauthorized)
+
+	rejectData := strings.ReplaceAll(data, "Совместный проект", "Отклонённый проект")
+	rejectData = strings.ReplaceAll(rejectData, "submit-test-new-project", "submit-test-rejected-project")
+	pending := test.create(submissionPath, test.owner, rejectData, photo)
+	declined := readTestJSON[points.SubmissionResult](t, test.decide(pending.ID, `{"decision":"reject","reason":"Нет согласия"}`, test.admin))
+	if declined.PointID != nil || declined.Status != "rejected" {
+		t.Fatalf("rejected creation unexpectedly published: %+v", declined)
+	}
+	assertStatus(t, test.get(test.publicPhotoURL(pending.ID), nil), http.StatusNotFound)
+	if response := test.get(pointListPath, nil); strings.Contains(response.Body.String(), "Отклонённый проект") {
+		t.Fatal("rejected point visible in public list")
+	}
 }
 
 func TestPointRevisionsPreservePublishedDataUntilApproved(t *testing.T) {
