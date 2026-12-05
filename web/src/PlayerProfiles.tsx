@@ -44,11 +44,12 @@ export function PlayerProfiles({ requestedView, onClose }: {
   )
 }
 
-export function ProfileDialog({ title, onClose, children, className = '' }: {
+export function ProfileDialog({ title, onClose, children, className = '', closeDisabled = false }: {
   title: string
   onClose: () => void
   children: ReactNode
   className?: string
+  closeDisabled?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -65,12 +66,13 @@ export function ProfileDialog({ title, onClose, children, className = '' }: {
       className={`profile-dialog ${className}`}
       aria-labelledby={titleId}
       ref={dialog}
-      onCancel={(event) => { event.preventDefault(); onClose() }}
+      onCancel={(event) => { event.preventDefault(); if (!closeDisabled) onClose() }}
       onKeyDown={(event) => event.stopPropagation()}
     >
       <header className="profile-dialog-header">
         <h2 id={titleId}>{title}</h2>
-        <button className="panel-dismiss" type="button" aria-label="Закрыть" onClick={onClose}>×</button>
+        <button className="panel-dismiss" type="button" aria-label="Закрыть" disabled={closeDisabled}
+          onClick={onClose}>×</button>
       </header>
       {children}
     </dialog>

@@ -945,7 +945,7 @@ a:focus-visible,
     padding: 8px;
   }
 
-  .map-frame {
+  .workspace > .map-frame {
     grid-row: 1;
   }
 

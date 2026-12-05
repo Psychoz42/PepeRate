@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"peperate/internal/maps"
 	"peperate/internal/points"
 )
 
@@ -33,7 +34,7 @@ func newPointTest(t *testing.T) pointTest {
 	fixture := newProfileTest(t)
 	t.Setenv("DISCORD_ADMIN_USER_IDS", "501")
 	dir := t.TempDir()
-	fixture.handler = newHandler(fixture.db, dir)
+	fixture.handler = newHandler(fixture.db, dir, maps.NewImports(fixture.db))
 	fixture.account("501", "site.admin", "absent")
 	fixture.account("502", "original.author", "confirmed")
 	fixture.account("503", "real.coauthor", "confirmed")

@@ -3,28 +3,30 @@ package maps
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"image/png"
 	"io"
 	"os"
 	"path/filepath"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const privateRoot = "/var/lib/peperate/private/maps"
 const publicRoot = "/var/lib/peperate/public"
 
-func Import(ctx context.Context, db *pgxpool.Pool, world, source string, originX, originZ int) (Metadata, error) {
+var errInvalidPNG = errors.New("invalid map PNG")
+var errInvalidDimensions = errors.New("invalid map dimensions")
+
+func (s *Imports) Import(ctx context.Context, world, source string, originX, originZ int) (Metadata, error) {
 	var exists bool
-	if err := db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM worlds WHERE id=$1)", world).Scan(&exists); err != nil {
+	if err := s.db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM worlds WHERE id=$1)", world).Scan(&exists); err != nil {
 		return Metadata{}, err
 	}
-	if !exists || !filepath.IsLocal(world) || filepath.Base(world) != world {
+	if !exists || !pathComponent(world) {
 		return Metadata{}, fmt.Errorf("unknown world %q", world)
 	}
 	version := rand.Text()
-	private := filepath.Join(privateRoot, world, version)
+	private := s.originalDir(world, version)
 	if err := os.MkdirAll(private, 0700); err != nil {
 		return Metadata{}, err
 	}
@@ -39,29 +41,29 @@ func Import(ctx context.Context, db *pgxpool.Pool, world, source string, originX
 		return Metadata{}, err
 	}
 	// Keep the unfinished tree on the publication volume for an atomic rename.
-	stage := filepath.Join(publicRoot, ".staging", version)
+	stage := filepath.Join(s.publicDir, ".staging", version)
 	if err := os.MkdirAll(stage, 0755); err != nil {
 		return Metadata{}, err
 	}
 	defer os.RemoveAll(stage)
-	metadata, err := prepare(ctx, original, stage, world, version, originX, originZ)
+	metadata, err := prepare(ctx, original, stage, world, version, originX, originZ, 0)
 	if err != nil {
 		return Metadata{}, err
 	}
 	if err := ctx.Err(); err != nil {
 		return Metadata{}, err
 	}
-	finalRoot := filepath.Join(publicRoot, "maps", world)
-	if err := os.MkdirAll(finalRoot, 0755); err != nil {
+	target := s.publicTiles(world, version)
+	if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
 		return Metadata{}, err
 	}
-	if err := os.Rename(stage, filepath.Join(finalRoot, version)); err != nil {
+	if err := os.Rename(stage, target); err != nil {
 		return Metadata{}, err
 	}
 	// Keep complete files even if the DB connection fails while confirming COMMIT.
 	// Existing readers continue to use their immutable version URLs.
 	published = true
-	tx, err := db.Begin(ctx)
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return Metadata{}, err
 	}
@@ -96,25 +98,41 @@ func copyOriginal(source, dest string) error {
 	return out.Close()
 }
 
-func prepare(ctx context.Context, original, stage, world, version string, originX, originZ int) (Metadata, error) {
+type contextReader struct {
+	ctx context.Context
+	in  io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.in.Read(p)
+}
+
+func prepare(ctx context.Context, original, stage, world, version string, originX, originZ, maxSize int) (Metadata, error) {
 	in, err := os.Open(original)
 	if err != nil {
 		return Metadata{}, err
 	}
 	defer in.Close()
-	cfg, err := png.DecodeConfig(in)
+	reader := contextReader{ctx: ctx, in: in}
+	cfg, err := png.DecodeConfig(reader)
 	if err != nil {
-		return Metadata{}, fmt.Errorf("read PNG header: %w", err)
+		return Metadata{}, fmt.Errorf("read PNG header: %w: %w", errInvalidPNG, err)
 	}
 	if cfg.Width != cfg.Height {
-		return Metadata{}, fmt.Errorf("expected square PNG, got %dx%d", cfg.Width, cfg.Height)
+		return Metadata{}, fmt.Errorf("%w: expected square PNG, got %dx%d", errInvalidDimensions, cfg.Width, cfg.Height)
+	}
+	if maxSize > 0 && cfg.Width > maxSize {
+		return Metadata{}, fmt.Errorf("%w: PNG side %d exceeds %d pixels", errInvalidDimensions, cfg.Width, maxSize)
 	}
 	if _, err := in.Seek(0, io.SeekStart); err != nil {
 		return Metadata{}, err
 	}
-	src, err := png.Decode(in)
+	src, err := png.Decode(reader)
 	if err != nil {
-		return Metadata{}, fmt.Errorf("decode PNG: %w", err)
+		return Metadata{}, fmt.Errorf("decode PNG: %w: %w", errInvalidPNG, err)
 	}
 	meta := NewMetadata(world, version, cfg.Width, originX, originZ)
 	return meta, writePyramid(ctx, stage, src, meta.MaxZoom)

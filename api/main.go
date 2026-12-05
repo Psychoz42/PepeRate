@@ -72,9 +72,13 @@ func run() error {
 	if addr == "" {
 		addr = ":8080"
 	}
+	mapImports := maps.NewImports(db)
+	workerCtx, stopMapWorker := context.WithCancel(ctx)
+	defer stopMapWorker()
+	go mapImports.Run(workerCtx)
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           httpapi.New(db),
+		Handler:           httpapi.New(db, mapImports),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
@@ -106,7 +110,7 @@ func importMap(ctx context.Context, db *pgxpool.Pool, args []string) error {
 	if flags.NArg() != 0 || *world == "" || *source == "" || xErr != nil || zErr != nil {
 		return fmt.Errorf("usage: peperate import-map -world ID -file FILE -origin-x INTEGER -origin-z INTEGER")
 	}
-	metadata, err := maps.Import(ctx, db, *world, *source, int(originX), int(originZ))
+	metadata, err := maps.NewImports(db).Import(ctx, *world, *source, int(originX), int(originZ))
 	if err != nil {
 		return err
 	}

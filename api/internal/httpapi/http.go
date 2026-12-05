@@ -19,6 +19,7 @@ type api struct {
 	db             *pgxpool.Pool
 	auth           *auth.Service
 	photoDirectory string
+	mapImports     *maps.Imports
 }
 
 type world struct {
@@ -38,17 +39,18 @@ type errorResponse struct {
 	Error string `json:"error"`
 }
 
-func New(db *pgxpool.Pool) http.Handler {
-	return newHandler(db, "/var/lib/peperate/private/point-photos")
+func New(db *pgxpool.Pool, mapImports *maps.Imports) http.Handler {
+	return newHandler(db, "/var/lib/peperate/private/point-photos", mapImports)
 }
 
-func newHandler(db *pgxpool.Pool, photoDirectory string) http.Handler {
-	api := api{db: db, auth: auth.New(db), photoDirectory: photoDirectory}
+func newHandler(db *pgxpool.Pool, photoDirectory string, mapImports *maps.Imports) http.Handler {
+	api := api{db: db, auth: auth.New(db), photoDirectory: photoDirectory, mapImports: mapImports}
 	mux := http.NewServeMux()
 	api.auth.Register(mux)
 	api.registerProfiles(mux, skins.NewService())
 	api.registerSubmissions(mux)
 	api.registerReviews(mux)
+	api.registerMapImports(mux)
 	mux.HandleFunc("GET /api/v1/health", api.health)
 	mux.HandleFunc("GET /api/v1/worlds", api.worlds)
 	mux.HandleFunc("GET /api/v1/worlds/{id}/map", api.worldMap)

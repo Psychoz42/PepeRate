@@ -35,13 +35,13 @@ function alignMarker(map: L.Map, marker: L.Marker, zoom: number) {
   icon?.style.setProperty('--offset-y', `${center.y - rounded.y}px`)
 }
 
+export function isBlockInBounds({ x, z }: Block, bounds: GameBounds) {
+  return x >= bounds.minX && x < bounds.maxX && z >= bounds.minZ && z < bounds.maxZ
+}
+
 function blockAt(position: L.LatLng, bounds: GameBounds): Block | null {
-  const x = Math.floor(position.lng)
-  const z = Math.floor(-position.lat)
-  if (x < bounds.minX || x >= bounds.maxX || z < bounds.minZ || z >= bounds.maxZ) {
-    return null
-  }
-  return { x, z }
+  const block = { x: Math.floor(position.lng), z: Math.floor(-position.lat) }
+  return isBlockInBounds(block, bounds) ? block : null
 }
 
 function viewBounds({ minX, minZ, maxX, maxZ }: GameBounds) {
@@ -73,14 +73,18 @@ export function WorldMap({
   onSelect,
   onPick,
   panel,
+  initialOverview = false,
+  onTileResult,
 }: {
   metadata: MapMetadata
   worldId: string
   points: PointSummary[]
   selected: PointSummary | null
   onSelect: (point: PointSummary, trigger: HTMLElement | null) => void
-  onPick: (worldId: string, block: Block) => void
-  panel: RefObject<HTMLElement | null>
+  onPick?: (worldId: string, block: Block) => void
+  panel?: RefObject<HTMLElement | null>
+  initialOverview?: boolean
+  onTileResult?: (status: 'loaded' | 'error') => void
 }) {
   const canvas = useRef<HTMLDivElement>(null)
   const instance = useRef<L.Map>(null)
@@ -143,20 +147,20 @@ export function WorldMap({
       const block = blockAt(event.latlng, metadata.bounds)
       if (block) {
         setPicked(block)
-        onPick(worldId, block)
+        onPick?.(worldId, block)
       }
     }
 
     updateLayout()
     const demoCenter = L.latLng(-128, -150)
-    if (worldId === 'mp1' && blockAt(demoCenter, metadata.bounds)) {
+    if (!initialOverview && worldId === 'mp1' && blockAt(demoCenter, metadata.bounds)) {
       map.setView(demoCenter, metadata.maxZoom)
     } else {
       map.fitBounds(limits, { padding: [overviewPadding, overviewPadding], animate: false })
     }
     updateView()
 
-    L.tileLayer(metadata.tileUrl, {
+    const tiles = L.tileLayer(metadata.tileUrl, {
       bounds: limits,
       tileSize: metadata.tileSize,
       minZoom: -Infinity,
@@ -166,7 +170,12 @@ export function WorldMap({
       noWrap: true,
       keepBuffer: 1,
       updateWhenZooming: false,
-    }).addTo(map)
+    })
+    if (onTileResult) {
+      tiles.on('load', () => onTileResult('loaded'))
+      tiles.on('tileerror', () => onTileResult('error'))
+    }
+    tiles.addTo(map)
 
     if (hasControlBlock) {
       const marker = L.marker(controlPosition, {
@@ -198,7 +207,7 @@ export function WorldMap({
       map.remove()
       instance.current = null
     }
-  }, [hasControlBlock, maxZoom, metadata, onPick, worldId])
+  }, [hasControlBlock, initialOverview, maxZoom, metadata, onPick, onTileResult, worldId])
 
   useEffect(() => {
     const map = instance.current
@@ -207,9 +216,8 @@ export function WorldMap({
     const group = L.layerGroup().addTo(map)
     const markers = pointMarkers.current
     for (const point of points) {
-      const center = blockCenter(point)
-      if (!blockAt(center, metadata.bounds)) continue
-      const marker = L.marker(center, {
+      if (!isBlockInBounds(point, metadata.bounds)) continue
+      const marker = L.marker(blockCenter(point), {
         icon: L.divIcon({
           className: `place-marker place-marker--${point.kind}`,
           iconSize: [44, 44],
@@ -264,9 +272,9 @@ export function WorldMap({
       marker.setZIndexOffset(active ? 1000 : 0)
     }
     const container = canvas.current
-    const sidebar = panel.current
+    const sidebar = panel?.current
     const marker = selected && markers.get(selected.id)
-    if (!map || !container || !sidebar || !marker) return
+    if (!map || !container || !marker) return
     setPicked(selected)
 
     let frame = 0
@@ -274,10 +282,10 @@ export function WorldMap({
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         const viewport = container.getBoundingClientRect()
-        const card = sidebar.getBoundingClientRect()
-        const overlaps = card.right > viewport.left && card.left < viewport.right
+        const card = sidebar?.getBoundingClientRect()
+        const coveredHeight = card && card.right > viewport.left && card.left < viewport.right
           && card.bottom > viewport.top && card.top < viewport.bottom
-        const coveredHeight = overlaps ? viewport.bottom - Math.max(card.top, viewport.top) : 0
+          ? viewport.bottom - Math.max(card.top, viewport.top) : 0
         const paddingY = Math.min(26, Math.max(0, Math.floor((viewport.height - coveredHeight - 1) / 2)))
         map.panInside(marker.getLatLng(), {
           paddingTopLeft: [26, paddingY],
@@ -291,12 +299,12 @@ export function WorldMap({
     // Dragging and zooming the map do not trigger another pan.
     const resize = new ResizeObserver(keepPointVisible)
     resize.observe(container)
-    resize.observe(sidebar)
-    sidebar.addEventListener('animationend', keepPointVisible)
+    if (sidebar) resize.observe(sidebar)
+    sidebar?.addEventListener('animationend', keepPointVisible)
     keepPointVisible()
     return () => {
       resize.disconnect()
-      sidebar.removeEventListener('animationend', keepPointVisible)
+      sidebar?.removeEventListener('animationend', keepPointVisible)
       cancelAnimationFrame(frame)
     }
   }, [metadata, panel, points, selected])
@@ -310,7 +318,7 @@ export function WorldMap({
     if (!map) return
     map.setView(controlPosition, Math.max(map.getZoom(), metadata.maxZoom + 2), { animate: false })
     setPicked(controlBlock)
-    onPick(worldId, controlBlock)
+    onPick?.(worldId, controlBlock)
   }
 
   const coordinate = hovered ?? picked

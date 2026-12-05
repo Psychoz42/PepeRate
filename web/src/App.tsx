@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AccountMenu, type Session } from './AccountMenu'
+import { MapAdministration } from './MapAdministration'
 import { PointCard, pointKindLabels, type PointSummary } from './PointCard'
 import { PointSubmissions, type PointView } from './PointSubmissions'
 import type { EditSnapshot, PointBlock } from './pointSubmissionApi'
@@ -35,12 +36,13 @@ function MapMessage({ title, details, onRetry }: { title: string; details?: stri
   )
 }
 
-function WorldWorkspace({ world, session, initialPointId, reviewDraft, pointsRefresh, reviewsRefresh, onPick, onEdit,
+function WorldWorkspace({ world, session, initialPointId, reviewDraft, mapRefresh, pointsRefresh, reviewsRefresh, onPick, onEdit,
   onReviewComplete }: {
   world: World
   session: Session | null
   initialPointId?: string
   reviewDraft?: ReviewDraft
+  mapRefresh: number
   pointsRefresh: number
   reviewsRefresh: number
   onPick: (worldId: string, block: PointBlock) => void
@@ -48,7 +50,7 @@ function WorldWorkspace({ world, session, initialPointId, reviewDraft, pointsRef
   onReviewComplete: (worldId: string, pointId: string, published: boolean) => void
 }) {
   const baseUrl = `/api/v1/worlds/${encodeURIComponent(world.id)}`
-  const mapResource = useApi<{ map: MapMetadata | null }>(`${baseUrl}/map`)
+  const mapResource = useApi<{ map: MapMetadata | null }>(`${baseUrl}/map`, mapRefresh)
   const placesResource = useApi<{ points: PointSummary[] }>(`${baseUrl}/points`, pointsRefresh)
   const [selectedId, setSelectedId] = useState<string | null>(initialPointId ?? null)
   const [mobilePlacesOpen, setMobilePlacesOpen] = useState(false)
@@ -189,6 +191,8 @@ export function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [pointView, setPointView] = useState<PointView>()
   const [moderatorId, setModeratorId] = useState<string>()
+  const [mapAdminId, setMapAdminId] = useState<string>()
+  const [mapRevisions, setMapRevisions] = useState<Record<string, number>>({})
   const [pointsRefresh, setPointsRefresh] = useState(0)
   const [reviewsRefresh, setReviewsRefresh] = useState(0)
   const [picked, setPicked] = useState<{ worldId: string; block: PointBlock }>()
@@ -196,6 +200,14 @@ export function App() {
   const selected = worlds.find((world) => world.id === selectedId) ?? worlds[0]
 
   const pickBlock = useCallback((worldId: string, block: PointBlock) => setPicked({ worldId, block }), [])
+
+  function selectWorld(worldId: string) {
+    if (worldId !== selected?.id) {
+      setPicked(undefined)
+      setInitialPointId(undefined)
+    }
+    setSelectedId(worldId)
+  }
 
   function refreshReviews() {
     setReviewsRefresh((revision) => revision + 1)
@@ -221,13 +233,7 @@ export function App() {
                   <button
                     type="button"
                     aria-pressed={selected?.id === world.id}
-                    onClick={() => {
-                      if (world.id !== selected?.id) {
-                        setPicked(undefined)
-                        setInitialPointId(undefined)
-                      }
-                      setSelectedId(world.id)
-                    }}
+                    onClick={() => selectWorld(world.id)}
                   >
                     {world.name}
                   </button>
@@ -237,11 +243,13 @@ export function App() {
           </nav>
         )}
         <AccountMenu session={session} onSession={setSession} onPointMenu={(mode) => setPointView({ mode })}
-          onReviewMenu={() => setModeratorId(session?.user?.discordId)} />
+          onReviewMenu={() => setModeratorId(session?.user?.discordId)}
+          onMapMenu={() => setMapAdminId(session?.user?.discordId)} />
       </header>
       {selected ? (
         <WorldWorkspace key={selected.id} world={selected} session={session}
-          pointsRefresh={pointsRefresh} reviewsRefresh={reviewsRefresh} onReviewComplete={completeReview}
+          mapRefresh={mapRevisions[selected.id] ?? 0} pointsRefresh={pointsRefresh} reviewsRefresh={reviewsRefresh}
+          onReviewComplete={completeReview}
           initialPointId={selected.id === reviewDraft?.worldId ? initialPointId : undefined}
           reviewDraft={selected.id === reviewDraft?.worldId ? reviewDraft : undefined}
           onPick={pickBlock} onEdit={(pointId, snapshot) => setPointView({ mode: 'edit', pointId, snapshot })} />
@@ -260,6 +268,14 @@ export function App() {
       {session?.user?.isAdmin && moderatorId === session.user.discordId && (
         <ReviewModeration key={moderatorId} worlds={worlds} onClose={() => setModeratorId(undefined)}
           onPublished={refreshReviews} />
+      )}
+      {selected && session?.user?.isAdmin && mapAdminId === session.user.discordId && (
+        <MapAdministration key={mapAdminId} worlds={worlds} initialWorld={selected}
+          onClose={() => setMapAdminId(undefined)}
+          onPublished={(worldId) => setMapRevisions((revisions) => ({
+            ...revisions, [worldId]: (revisions[worldId] ?? 0) + 1,
+          }))}
+          onOpenWorld={(worldId) => { selectWorld(worldId); setMapAdminId(undefined) }} />
       )}
     </div>
   )

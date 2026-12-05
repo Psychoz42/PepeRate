@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"peperate/internal/maps"
 	"peperate/internal/points"
 )
 
@@ -36,7 +37,7 @@ func newReviewTest(t *testing.T, beforeMigrations func(*pgxpool.Pool)) reviewTes
 		seedReviewPoints(t, fixture.db)
 	}
 	t.Setenv("DISCORD_ADMIN_USER_IDS", "501")
-	fixture.handler = New(fixture.db)
+	fixture.handler = New(fixture.db, maps.NewImports(fixture.db))
 	fixture.account("501", "review.moderator", "absent")
 	fixture.account("502", "original.author", "confirmed")
 	fixture.account("503", "new.reader", "absent")
@@ -231,7 +232,7 @@ func TestReviewRolesAndModeration(t *testing.T) {
 func TestReviewGuestRateLimit(t *testing.T) {
 	test := newReviewTest(t, nil)
 	t.Setenv("DISCORD_CLIENT_ID", "")
-	test.handler = New(test.db)
+	test.handler = New(test.db, maps.NewImports(test.db))
 	post := func(key int, addr string, requireSession bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPost, profileTestOrigin+reviewSave, strings.NewReader(reviewPayload(key, 1, "")))
 		r.RemoteAddr = addr

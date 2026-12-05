@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"peperate/internal/database"
+	"peperate/internal/maps"
 	"peperate/internal/profiles"
 )
 
@@ -190,7 +191,7 @@ func newProfileTestWithSetup(t *testing.T, beforeMigrations func(*pgxpool.Pool))
 	t.Setenv("DISCORD_PLAYER_ROLE_ID", "120")
 	t.Setenv("DISCORD_ADMIN_USER_IDS", "")
 	t.Setenv("DISCORD_REDIRECT_URI", profileTestOrigin+"/api/v1/auth/discord/callback")
-	return profileTest{t: t, db: db, handler: New(db)}
+	return profileTest{t: t, db: db, handler: New(db, maps.NewImports(db))}
 }
 
 func (test profileTest) account(id, username, role string) {

@@ -1,0 +1,148 @@
+.map-admin-dialog {
+  width: min(570px, calc(100vw - 24px));
+}
+
+.map-admin-dialog:has(.map-preview) {
+  width: min(980px, calc(100vw - 24px));
+}
+
+.map-admin-dialog .panel-dismiss:disabled {
+  opacity: .6;
+}
+
+.map-admin-dialog .profile-error {
+  color: #ffbcb0;
+}
+
+.map-admin-body,
+.map-admin-upload,
+.map-admin-anchor,
+.map-imports,
+.map-preview {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+
+.map-admin-body {
+  gap: 16px;
+}
+
+.map-admin-upload,
+.map-admin-anchor {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.map-admin-anchor legend {
+  padding: 0;
+  font-size: .88rem;
+  font-weight: 650;
+}
+
+.map-admin-anchor p {
+  margin-top: 5px;
+}
+
+.map-admin-coordinates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.map-admin-field {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-size: .88rem;
+  font-weight: 650;
+}
+
+.map-admin-field select {
+  min-height: 44px;
+  padding: 8px 11px;
+  border: 1px solid #486448;
+  border-radius: 8px;
+  background: #141e17;
+  color: inherit;
+  font: inherit;
+}
+
+.map-admin-field select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.map-admin-upload > button {
+  justify-self: start;
+}
+
+.map-imports {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.map-imports-heading,
+.map-preview-heading,
+.map-preview-issue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.map-imports-heading h3,
+.map-preview-heading h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.map-import-list {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-import-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #202f25;
+}
+
+.map-import-info {
+  display: grid;
+  gap: 3px;
+  font-size: .88rem;
+}
+
+.map-import-info time {
+  color: var(--muted);
+  font-size: .8rem;
+}
+
+.map-preview-frame {
+  height: clamp(300px, 55dvh, 620px);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.map-preview-actions {
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .map-admin-dialog .map-admin-field input,
+  .map-admin-field select {
+    font-size: 16px;
+  }
+}

@@ -28,11 +28,12 @@ const roleLabels = {
   stale: 'Требуется новая проверка роли',
 }
 
-export function AccountMenu({ session, onSession, onPointMenu, onReviewMenu }: {
+export function AccountMenu({ session, onSession, onPointMenu, onReviewMenu, onMapMenu }: {
   session: Session | null
   onSession: (session: Session) => void
   onPointMenu: (view: PointMenuView) => void
   onReviewMenu: () => void
+  onMapMenu: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [profileRequest, setProfileRequest] = useState<{ discordId: string; view: ProfileView } | null>(null)
@@ -114,6 +115,12 @@ export function AccountMenu({ session, onSession, onPointMenu, onReviewMenu }: {
     onPointMenu(view)
   }
 
+  function showAdminDialog(openDialog: () => void) {
+    setOpen(false)
+    toggle.current?.focus()
+    openDialog()
+  }
+
   if (!session?.loginAvailable && !notice) return null
   return (
     <div className="account-menu" ref={menu} onKeyDown={e => {
@@ -139,11 +146,12 @@ export function AccountMenu({ session, onSession, onPointMenu, onReviewMenu }: {
           {user.isAdmin && <>
             <button type="button" aria-haspopup="dialog" onClick={() => showPoints('adminCreate')}>Создать точку</button>
             <button type="button" aria-haspopup="dialog" onClick={() => showPoints('moderation')}>Модерация точек</button>
-            <button type="button" aria-haspopup="dialog" onClick={() => {
-              setOpen(false)
-              toggle.current?.focus()
-              onReviewMenu()
-            }}>Модерация отзывов</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => showAdminDialog(onReviewMenu)}>
+              Модерация отзывов
+            </button>
+            <button type="button" aria-haspopup="dialog" onClick={() => showAdminDialog(onMapMenu)}>
+              Управление картами
+            </button>
           </>}
           {canRecheck && <button type="button" disabled={busy || seconds > 0} onClick={() => act('role/recheck')}>
             {seconds > 0 ? `Проверить через ${seconds} с` : 'Проверить роль'}
