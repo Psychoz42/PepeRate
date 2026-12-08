@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ import (
 
 const (
 	callbackPath  = "/api/v1/auth/discord/callback"
+	loginPath     = "/api/v1/auth/discord/login"
 	sessionCookie = "peperate_session"
 	stateCookie   = "peperate_login"
 	sessionTTL    = 7 * 24 * time.Hour
@@ -36,6 +38,7 @@ type Service struct {
 	db                                     *pgxpool.Pool
 	clientID, secret, guildID, roleID      string
 	redirect, origin, authorizeURL, apiURL string
+	pathPrefix                             string
 	admins                                 map[string]bool
 	http                                   *http.Client
 	box                                    cipher.AEAD
@@ -59,7 +62,11 @@ func New(db *pgxpool.Pool) *Service {
 		s.redirect = "http://localhost:8080" + callbackPath
 	}
 	u, err := url.Parse(s.redirect)
-	if err != nil || u.Host == "" || u.User != nil || u.Path != callbackPath || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Host == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" {
+		return s
+	}
+	prefix, ok := strings.CutSuffix(u.EscapedPath(), callbackPath)
+	if !ok || (prefix != "" && (path.Clean(prefix) != prefix || strings.ContainsAny(prefix, "%;"))) {
 		return s
 	}
 	s.secure = u.Scheme == "https"
@@ -68,6 +75,7 @@ func New(db *pgxpool.Pool) *Service {
 		return s
 	}
 	s.origin = u.Scheme + "://" + u.Host
+	s.pathPrefix = prefix
 	if !snowflake(s.clientID) || !snowflake(s.guildID) || !snowflake(s.roleID) || s.secret == "" {
 		return s
 	}
@@ -96,9 +104,9 @@ func digest(value string) []byte {
 }
 
 func (s *Service) cookie(name, value string, seconds int) *http.Cookie {
-	path := "/"
+	path := s.pathPrefix + "/"
 	if name == stateCookie {
-		path = callbackPath
+		path = s.pathPrefix + callbackPath
 	}
 	return &http.Cookie{Name: name, Value: value, Path: path, HttpOnly: true, Secure: s.secure, SameSite: http.SameSiteLaxMode, MaxAge: seconds}
 }

@@ -6,6 +6,7 @@ export default defineConfig(({ mode }) => {
   const caddy = `http://127.0.0.1:${env.PEPERATE_HTTP_PORT || '8080'}`
 
   return {
+    base: './',
     plugins: [react()],
     server: {
       proxy: {

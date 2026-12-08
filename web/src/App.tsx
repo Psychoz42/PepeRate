@@ -6,6 +6,7 @@ import { PointSubmissions, type PointView } from './PointSubmissions'
 import type { EditSnapshot, PointBlock } from './pointSubmissionApi'
 import { readReviewDraft, type ReviewDraft } from './reviewDraft'
 import { ReviewModeration } from './ReviewModeration'
+import { siteUrl } from './siteUrl'
 import { useApi } from './useApi'
 import { WorldMap, type MapMetadata } from './WorldMap'
 
@@ -222,7 +223,7 @@ export function App() {
     <div className="atlas">
       <header className="topbar">
         <div className="brand">
-          <a href="/">PepeRate</a>
+          <a href={siteUrl('/')}>PepeRate</a>
           <span>Атлас PepeLand</span>
         </div>
         {worlds.length > 0 && (

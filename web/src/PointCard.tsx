@@ -3,6 +3,7 @@ import type { Session } from './AccountMenu'
 import { PointReview, ReviewStars } from './PointReview'
 import type { EditSnapshot } from './pointSubmissionApi'
 import type { ReviewDraft } from './reviewDraft'
+import { siteUrl } from './siteUrl'
 import { useApi } from './useApi'
 
 export type PointKind = 'public_space' | 'build'
@@ -162,7 +163,7 @@ export function PointCard({
             <Coordinates point={point} />
             {point.photos.map((photo, index) => (
               <figure className="place-photo" key={`${photo.url}-${index}`}>
-                <img src={photo.url} alt={photo.alt} loading={index === 0 ? 'eager' : 'lazy'} />
+                <img src={siteUrl(photo.url)} alt={photo.alt} loading={index === 0 ? 'eager' : 'lazy'} />
                 {photo.caption && <figcaption>{photo.caption}</figcaption>}
               </figure>
             ))}

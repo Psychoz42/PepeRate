@@ -11,6 +11,7 @@ import {
   type SubmissionAuthor,
   type SubmissionResult,
 } from './pointSubmissionApi'
+import { siteUrl } from './siteUrl'
 
 const maxPhotos = 6
 const maxPhotoBytes = 8 * 1024 * 1024
@@ -169,7 +170,7 @@ export function PointEditor({ user, worlds, worldId, block, current, direct, onC
             {previous.photos.map((photo) => (
               <li key={photo.position}>
                 <label className="point-check">
-                  <img src={photo.url} alt={photo.alt} />
+                  <img src={siteUrl(photo.url)} alt={photo.alt} />
                   <input type="checkbox" checked={keptPhotos.includes(photo.position)} onChange={(event) => {
                     if (event.target.checked && photoCount === maxPhotos) {
                       setUploadError('Сначала освободите место для фотографии.')

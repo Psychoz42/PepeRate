@@ -10,26 +10,43 @@
 	}
 }
 
-:80 {
+{$PEPERATE_SITE_ADDRESS::80} {
 	encode zstd gzip
 	header X-Content-Type-Options nosniff
 
-	@api path /api /api/* /public/point-photos/*
-	handle @api {
-		reverse_proxy api:8080 {
-			header_up X-PepeRate-Client-IP {http.request.remote.host}
+	@appWithoutSlash expression {path} == '{$PEPERATE_SITE_PREFIX:}'
+	handle @appWithoutSlash {
+		route {
+			rewrite * {$PEPERATE_SITE_PREFIX:}/
+			redir {uri} 308
 		}
 	}
 
-	handle_path /public/* {
-		root * /srv/public
-		file_server {
-			hide .staging
+	handle_path {$PEPERATE_SITE_PREFIX:}/* {
+		@pilot expression '{$PEPERATE_SITE_PREFIX:}' != ''
+		header @pilot X-Robots-Tag "noindex, nofollow"
+
+		@api path /api /api/* /public/point-photos/*
+		handle @api {
+			reverse_proxy api:8080 {
+				header_up X-PepeRate-Client-IP {http.request.remote.host}
+			}
+		}
+
+		handle_path /public/* {
+			root * /srv/public
+			file_server {
+				hide .staging
+			}
+		}
+
+		handle {
+			root * /srv/site
+			file_server
 		}
 	}
 
 	handle {
-		root * /srv/site
-		file_server
+		respond 404
 	}
 }

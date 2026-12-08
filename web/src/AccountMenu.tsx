@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { PlayerProfiles, type ProfileView } from './PlayerProfiles'
 import type { PointMenuView } from './PointSubmissions'
 import { discordLoginUrl } from './reviewApi'
+import { siteUrl } from './siteUrl'
 import './account.css'
 
 export type SessionUser = {
@@ -46,7 +47,7 @@ export function AccountMenu({ session, onSession, onPointMenu, onReviewMenu, onM
   const menu = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const load = useCallback(async (signal?: AbortSignal) => {
-    const response = await fetch('/api/v1/auth/session', { signal, cache: 'no-store' })
+    const response = await fetch(siteUrl('/api/v1/auth/session'), { signal, cache: 'no-store' })
     if (!response.ok) throw new Error()
     const result: Session = await response.json()
     if (!signal?.aborted) { onSession(result); setNow(Date.now()) }
@@ -93,7 +94,7 @@ export function AccountMenu({ session, onSession, onPointMenu, onReviewMenu, onM
     setBusy(true)
     setNotice('')
     try {
-      const response = await fetch('/api/v1/auth/' + action, { method: 'POST' })
+      const response = await fetch(siteUrl(`/api/v1/auth/${action}`), { method: 'POST' })
       if (response.status === 401) setNotice('Сессия истекла. Войдите снова.')
       else if (response.status === 429) setNotice('Подождите до следующей проверки.')
       else if (!response.ok) setNotice(action === 'logout' ? 'Не удалось выйти. Попробуйте ещё раз.' : 'Не удалось проверить роль. Попробуйте позже.')

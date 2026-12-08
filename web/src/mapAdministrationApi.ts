@@ -1,3 +1,4 @@
+import { siteUrl } from './siteUrl'
 import type { MapMetadata } from './WorldMap'
 
 export type MapImport = {
@@ -39,7 +40,7 @@ export class MapRequestError extends Error {
 }
 
 export async function mapRequest<T>(url: string, init: RequestInit, fallback: string): Promise<T> {
-  const response = await fetch(url, { ...init, cache: 'no-store' }).catch(() => {
+  const response = await fetch(siteUrl(url), { ...init, cache: 'no-store' }).catch(() => {
     throw new Error('Нет связи с сайтом. Попробуйте ещё раз.')
   })
   if (!response.ok) {

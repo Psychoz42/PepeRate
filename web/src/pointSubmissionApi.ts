@@ -1,4 +1,5 @@
 import type { PointKind } from './PointCard'
+import { siteUrl } from './siteUrl'
 
 export type PointWorld = { id: string; name: string }
 export type PointBlock = { x: number; z: number }
@@ -43,7 +44,7 @@ const errors: Record<string, string> = {
 }
 
 export async function sendPointRequest(url: string, init: RequestInit): Promise<SubmissionResult> {
-  const response = await fetch(url, { method: 'POST', ...init }).catch(() => {
+  const response = await fetch(siteUrl(url), { method: 'POST', ...init }).catch(() => {
     throw new Error('Нет связи с сайтом. Попробуйте ещё раз.')
   })
   if (!response.ok) {

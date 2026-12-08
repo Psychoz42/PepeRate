@@ -1,0 +1,13 @@
+services:
+  db:
+    restart: unless-stopped
+  api:
+    restart: unless-stopped
+  caddy:
+    restart: unless-stopped
+    environment:
+      PEPERATE_SITE_ADDRESS: ${PEPERATE_SITE_ADDRESS:?Set the site address}
+      PEPERATE_SITE_PREFIX: ${PEPERATE_SITE_PREFIX:?Set the site prefix}
+    ports: !override
+      - "${PEPERATE_BIND_HOST:-0.0.0.0}:${PEPERATE_HTTP_PORT:-80}:80"
+      - "${PEPERATE_BIND_HOST:-0.0.0.0}:${PEPERATE_HTTPS_PORT:-443}:443"

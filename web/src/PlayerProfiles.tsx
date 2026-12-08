@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { siteUrl } from './siteUrl'
 import { useApi } from './useApi'
 import './profiles.css'
 
@@ -104,7 +105,7 @@ function ProfileSetup({ onSave, onPostpone }: { onSave: (profile: PlayerProfile)
     setSaving(true)
     setError('')
     try {
-      const response = await fetch(`${profilesUrl}/me`, {
+      const response = await fetch(siteUrl(`${profilesUrl}/me`), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ minecraftUsername: normalized }),
@@ -153,7 +154,7 @@ function SkinPreview({ username }: { username: string }) {
     let src: string | undefined
     async function load() {
       const params = new URLSearchParams({ username })
-      const response = await fetch(`${profilesUrl}/avatar?${params}`, { signal: controller.signal })
+      const response = await fetch(siteUrl(`${profilesUrl}/avatar?${params}`), { signal: controller.signal })
       if (!response.ok) throw new Error()
       const blob = await response.blob()
       if (controller.signal.aborted) return

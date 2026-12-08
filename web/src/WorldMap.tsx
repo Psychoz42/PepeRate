@@ -1,6 +1,7 @@
 import L from 'leaflet'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { PointSummary } from './PointCard'
+import { siteUrl } from './siteUrl'
 import 'leaflet/dist/leaflet.css'
 
 type Block = { x: number; z: number }
@@ -160,7 +161,7 @@ export function WorldMap({
     }
     updateView()
 
-    const tiles = L.tileLayer(metadata.tileUrl, {
+    const tiles = L.tileLayer(siteUrl(metadata.tileUrl), {
       bounds: limits,
       tileSize: metadata.tileSize,
       minZoom: -Infinity,

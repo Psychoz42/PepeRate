@@ -16,7 +16,7 @@ import (
 
 func (s *Service) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/auth/session", s.session)
-	mux.HandleFunc("GET /api/v1/auth/discord/login", s.login)
+	mux.HandleFunc("GET "+loginPath, s.login)
 	mux.HandleFunc("GET "+callbackPath, s.callback)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.logout)
 	mux.HandleFunc("POST /api/v1/auth/role/recheck", s.recheck)
@@ -31,6 +31,10 @@ func redirectTo(w http.ResponseWriter, target string) {
 	headers(w)
 	w.Header().Set("Location", target)
 	w.WriteHeader(http.StatusSeeOther)
+}
+
+func (s *Service) redirectAuthError(w http.ResponseWriter, code string) {
+	redirectTo(w, s.pathPrefix+"/?auth="+code)
 }
 
 func writeResult(w http.ResponseWriter, status int, v any) {
@@ -55,12 +59,12 @@ func (s *Service) session(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) login(w http.ResponseWriter, r *http.Request) {
 	if !s.enabled {
-		redirectTo(w, "/?auth=unavailable")
+		s.redirectAuthError(w, "unavailable")
 		return
 	}
 	u, _ := url.Parse(s.origin)
 	if !strings.EqualFold(r.Host, u.Host) {
-		redirectTo(w, s.origin+"/api/v1/auth/discord/login")
+		redirectTo(w, s.origin+s.pathPrefix+loginPath)
 		return
 	}
 	state, browser := randomToken(), randomToken()
@@ -72,7 +76,7 @@ func (s *Service) login(w http.ResponseWriter, r *http.Request) {
         INSERT INTO discord_login_states(state_hash,browser_hash,expires_at) VALUES($1,$2,now()+interval '10 minutes')`,
 		digest(state), digest(browser))
 	if err != nil {
-		redirectTo(w, "/?auth=unavailable")
+		s.redirectAuthError(w, "unavailable")
 		return
 	}
 	http.SetCookie(w, s.cookie(stateCookie, browser, 600))
@@ -84,46 +88,46 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request) {
 	browser, state := cookieValue(r, stateCookie), r.URL.Query().Get("state")
 	http.SetCookie(w, s.cookie(stateCookie, "", -1))
 	if !s.enabled || browser == "" || len(state) != 43 {
-		redirectTo(w, "/?auth=invalid")
+		s.redirectAuthError(w, "invalid")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 18*time.Second)
 	defer cancel()
 	used, err := s.db.Exec(ctx, `DELETE FROM discord_login_states WHERE state_hash=$1 AND browser_hash=$2 AND expires_at>now()`, digest(state), digest(browser))
 	if err != nil {
-		redirectTo(w, "/?auth=unavailable")
+		s.redirectAuthError(w, "unavailable")
 		return
 	}
 	if used.RowsAffected() != 1 {
-		redirectTo(w, "/?auth=invalid")
+		s.redirectAuthError(w, "invalid")
 		return
 	}
 	if r.URL.Query().Get("error") == "access_denied" {
-		redirectTo(w, "/?auth=denied")
+		s.redirectAuthError(w, "denied")
 		return
 	}
 	code := r.URL.Query().Get("code")
 	if code == "" || r.URL.Query().Get("error") != "" {
-		redirectTo(w, "/?auth=invalid")
+		s.redirectAuthError(w, "invalid")
 		return
 	}
 	c, err := s.exchange(ctx, url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {s.redirect}})
 	if err != nil {
-		redirectTo(w, "/?auth=unavailable")
+		s.redirectAuthError(w, "unavailable")
 		return
 	}
 	id, err := s.identify(ctx, c.Access)
 	if err != nil {
-		redirectTo(w, "/?auth=unavailable")
+		s.redirectAuthError(w, "unavailable")
 		return
 	}
 	session, err := s.createSession(ctx, id, c, cookieValue(r, sessionCookie))
 	if err != nil {
-		redirectTo(w, "/?auth=unavailable")
+		s.redirectAuthError(w, "unavailable")
 		return
 	}
 	http.SetCookie(w, s.cookie(sessionCookie, session, int(sessionTTL.Seconds())))
-	redirectTo(w, "/")
+	redirectTo(w, s.pathPrefix+"/")
 }
 
 func (s *Service) createSession(ctx context.Context, id identity, c credentials, old string) (string, error) {

@@ -7,6 +7,7 @@ import {
   queueUrl, sendPointRequest, submissionsUrl,
   type EditSnapshot, type PointBlock, type PointWorld, type Submission, type SubmissionResult, type SubmissionSummary,
 } from './pointSubmissionApi'
+import { siteUrl } from './siteUrl'
 import { useApi } from './useApi'
 import './point-submissions.css'
 
@@ -168,8 +169,8 @@ function SubmissionReview({ id, worlds, moderation, onBack, onPublished }: {
               <div className="point-review-photos">
                 {submission.photos.map((photo) => (
                   <figure key={photo.position}>
-                    <a href={photo.url} target="_blank" rel="noreferrer" aria-label={photo.alt}>
-                      <img src={photo.url} alt={photo.alt} loading="lazy" />
+                    <a href={siteUrl(photo.url)} target="_blank" rel="noreferrer" aria-label={photo.alt}>
+                      <img src={siteUrl(photo.url)} alt={photo.alt} loading="lazy" />
                     </a>
                     {photo.caption && <figcaption>{photo.caption}</figcaption>}
                   </figure>

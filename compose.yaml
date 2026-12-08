@@ -1,5 +1,5 @@
 x-api: &api
-  image: peperate-api:local
+  image: ${PEPERATE_API_IMAGE:-peperate-api:local}
   build: ./api
   environment: &pg_environment
     PGHOST: db
@@ -53,6 +53,7 @@ services:
       - public_files:/var/lib/peperate/public
 
   caddy:
+    image: ${PEPERATE_CADDY_IMAGE:-peperate-caddy:local}
     build: ./web
     depends_on:
       api:

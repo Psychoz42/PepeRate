@@ -19,7 +19,7 @@ import (
 )
 
 type fakeDiscord struct {
-	id, username                                         string
+	id, username, redirect                               string
 	roleResponse                                         int
 	roles                                                []string
 	pending, rejectAccess, rejectRefresh, rejectIdentity bool
@@ -37,7 +37,7 @@ func (d *fakeDiscord) serve(w http.ResponseWriter, r *http.Request) {
 		token, refresh := "fake-access-original", "fake-refresh-original"
 		switch r.PostFormValue("grant_type") {
 		case "authorization_code":
-			if r.PostFormValue("code") != "fixture-code" || r.PostFormValue("redirect_uri") != "http://localhost:8080"+callbackPath {
+			if r.PostFormValue("code") != "fixture-code" || r.PostFormValue("redirect_uri") != d.redirect {
 				w.WriteHeader(400)
 				return
 			}
@@ -125,11 +125,17 @@ type fixture struct {
 }
 
 func newFixture(t *testing.T) fixture {
+	return newFixtureAt(t, "http://localhost:8080", "")
+}
+
+func newFixtureAt(t *testing.T, origin, prefix string) fixture {
+	t.Helper()
 	db := testDB(t)
-	for k, v := range map[string]string{"CLIENT_ID": "100", "CLIENT_SECRET": "local-test-client-secret", "GUILD_ID": "110", "PLAYER_ROLE_ID": "120", "ADMIN_USER_IDS": "130, 131", "REDIRECT_URI": "http://localhost:8080" + callbackPath} {
+	redirect := origin + prefix + callbackPath
+	for k, v := range map[string]string{"CLIENT_ID": "100", "CLIENT_SECRET": "local-test-client-secret", "GUILD_ID": "110", "PLAYER_ROLE_ID": "120", "ADMIN_USER_IDS": "130, 131", "REDIRECT_URI": redirect} {
 		t.Setenv("DISCORD_"+k, v)
 	}
-	d := &fakeDiscord{id: "130", username: "same.name", roleResponse: 200, roles: []string{"120"}}
+	d := &fakeDiscord{id: "130", username: "same.name", redirect: redirect, roleResponse: 200, roles: []string{"120"}}
 	provider := httptest.NewServer(http.HandlerFunc(d.serve))
 	t.Cleanup(provider.Close)
 	s := New(db)
@@ -141,7 +147,7 @@ func newFixture(t *testing.T) fixture {
 
 func (f fixture) request(method, path, origin string, cookies ...*http.Cookie) *http.Response {
 	f.t.Helper()
-	r := httptest.NewRequest(method, "http://localhost:8080"+path, nil)
+	r := httptest.NewRequest(method, f.s.origin+path, nil)
 	if origin != "" {
 		r.Header.Set("Origin", origin)
 	}
@@ -172,7 +178,7 @@ func (f fixture) start() (*http.Cookie, string) {
 		f.t.Fatal("incorrect Discord authorization redirect")
 	}
 	c := cookieByName(res, stateCookie)
-	if res.StatusCode != 303 || c == nil || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != callbackPath {
+	if res.StatusCode != 303 || c == nil || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Path != f.s.pathPrefix+callbackPath {
 		f.t.Fatal("missing browser-bound login state")
 	}
 	return c, u.Query().Get("state")
@@ -183,7 +189,7 @@ func (f fixture) login() *http.Cookie {
 	browser, state := f.start()
 	res := f.request("GET", callbackPath+"?code=fixture-code&state="+state, "", browser)
 	c := cookieByName(res, sessionCookie)
-	if c == nil || c.MaxAge <= 0 || !c.HttpOnly || c.Path != "/" || res.Header.Get("Location") != "/" {
+	if c == nil || c.MaxAge <= 0 || !c.HttpOnly || c.Path != f.s.pathPrefix+"/" || res.Header.Get("Location") != f.s.pathPrefix+"/" {
 		f.t.Fatal("login did not establish a session")
 	}
 	return c
@@ -475,5 +481,50 @@ func TestHTTPSCookieAndOrigin(t *testing.T) {
 	c := s.cookie(sessionCookie, strings.Repeat("x", 43), int(time.Hour.Seconds()))
 	if !c.Secure || !c.HttpOnly || s.origin != "https://peperate.example" {
 		t.Fatal("unsafe production cookie")
+	}
+}
+
+func TestPrefixedOAuthRoutes(t *testing.T) {
+	const origin = "https://peperate.example"
+	const prefix = "/pilot-a123"
+	f := newFixtureAt(t, origin, prefix)
+	if f.s.pathPrefix != prefix {
+		t.Fatalf("got prefix %q, want %q", f.s.pathPrefix, prefix)
+	}
+	c := f.login()
+	if !c.Secure || !f.user(c).IsPlayer {
+		t.Fatal("prefixed login failed to establish a secure player session")
+	}
+	if r := f.request("POST", "/api/v1/auth/logout", origin+prefix, c); r.StatusCode != 403 {
+		t.Fatalf("logout origin check accepted path, got %d", r.StatusCode)
+	}
+	r := f.request("POST", "/api/v1/auth/logout", origin, c)
+	cleared := cookieByName(r, sessionCookie)
+	if r.StatusCode != 204 || cleared == nil || cleared.Path != prefix+"/" || cleared.MaxAge != -1 {
+		t.Fatal("logout failed to clear the prefixed session")
+	}
+}
+
+func TestPrefixedAuthErrorRedirects(t *testing.T) {
+	const prefix = "/pilot-a123"
+	t.Setenv("DISCORD_REDIRECT_URI", "https://peperate.example"+prefix+callbackPath)
+	t.Setenv("DISCORD_CLIENT_ID", "")
+	s := New(nil)
+	mux := http.NewServeMux()
+	s.Register(mux)
+	for route, want := range map[string]string{loginPath: "unavailable", callbackPath: "invalid"} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", route, nil))
+		if got := w.Header().Get("Location"); w.Code != 303 || got != prefix+"/?auth="+want {
+			t.Errorf("%s returned %d and Location %q", route, w.Code, got)
+		}
+	}
+	for key, value := range map[string]string{"CLIENT_ID": "100", "CLIENT_SECRET": "test-secret", "GUILD_ID": "110", "PLAYER_ROLE_ID": "120"} {
+		t.Setenv("DISCORD_"+key, value)
+	}
+	w := httptest.NewRecorder()
+	New(nil).login(w, httptest.NewRequest("GET", "http://localhost:8080"+loginPath, nil))
+	if got := w.Header().Get("Location"); w.Code != 303 || got != "https://peperate.example"+prefix+loginPath {
+		t.Errorf("wrong host login returned %d and Location %q", w.Code, got)
 	}
 }

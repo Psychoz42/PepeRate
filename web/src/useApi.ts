@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { siteUrl } from './siteUrl'
 
 type ApiState<T> =
   | { status: 'loading' }
@@ -14,7 +15,7 @@ export function useApi<T>(url: string, refresh = 0) {
 
     async function load() {
       try {
-        const response = await fetch(url, { signal: controller.signal })
+        const response = await fetch(siteUrl(url), { signal: controller.signal })
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         const data: T = await response.json()
         if (!controller.signal.aborted) setState({ status: 'loaded', data })
