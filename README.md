@@ -14,7 +14,7 @@ docker compose up --build
 
 ### Если Docker не запускается после перезагрузки этого ПК
 
-Проверьте `docker version`. Если в выводе есть версия Server, переходите к `docker compose up -d`. Если движок недоступен и повторился знакомый сбой Docker Desktop, полностью закройте Docker Desktop через меню в трее. Для восстановления на этом ПК помогало переименование двух служебных каталогов с сохранением копий. Выполните в PowerShell после выхода из Docker Desktop.
+Проверьте `docker version`. Если в выводе есть версия Server, переходите к `docker compose up -d`. Если движок недоступен и повторился знакомый сбой Docker Desktop, полностью закройте Docker Desktop через меню в трее. При ошибке `Docker\run\dockerInference` переименуйте папку `Docker\run`, как показано ниже. При отдельной ошибке с путём `docker-secrets-engine` укажите этот каталог в `$serviceFolders`. Ранее при сбое обоих каталогов помогало переименовать оба. Выполните команды после выхода из Docker Desktop через **Quit**.
 
 ```powershell
 if (Get-Process 'Docker Desktop','com.docker.backend' -ErrorAction SilentlyContinue) {
@@ -22,7 +22,8 @@ if (Get-Process 'Docker Desktop','com.docker.backend' -ErrorAction SilentlyConti
 }
 $localRoot = (Resolve-Path -LiteralPath $env:LOCALAPPDATA).Path
 $stamp = Get-Date -Format yyyyMMdd-HHmmss
-foreach ($relative in @('docker-secrets-engine', 'Docker\run')) {
+$serviceFolders = @('Docker\run')
+foreach ($relative in $serviceFolders) {
     $path = Join-Path $localRoot $relative
     if (Test-Path -LiteralPath $path -PathType Container) {
         $dir = Get-Item -LiteralPath $path -Force
@@ -133,7 +134,7 @@ docker compose run --rm -T --no-deps -v "${mp2Map}:/input.png:ro" api import-map
 (Invoke-RestMethod http://localhost:8080/api/v1/worlds/mp2/map).map
 ```
 
-Для другого экспорта замените путь, мир и привязку. Импортер принимает квадратный PNG с севером сверху, один пиксель на блок. `-origin-x` и `-origin-z` задают узел пиксельной сетки, соответствующий игровому (0, 0), в пикселях вправо и вниз от левого верхнего угла. Для этих двух экспортов привязка рассчитана по X и Z в именах файлов. Ориентацию и координаты предстоит сверить с игровыми ориентирами.
+Для другого экспорта замените путь, мир и привязку. Импортер принимает квадратный PNG с севером сверху, один пиксель на блок. `-origin-x` и `-origin-z` задают узел пиксельной сетки, соответствующий игровому (0, 0), в пикселях вправо и вниз от левого верхнего угла. Для этих двух экспортов привязка рассчитана по X и Z в именах файлов. Владелец проверил точность карт в игре и подтвердил привязку текущих экспортов.
 
 Команда сразу включает готовую версию, которая получает собственный URL. Оригинал сохраняется в томе `private_files` по пути `maps/<мир>/<версия>/original.png`. После записи всех тайлов команда атомарно переименовывает временный каталог и переключает мир на готовую версию в транзакции PostgreSQL. Во время импорта предыдущая карта доступна по прежнему адресу. При принудительном завершении могут остаться временные файлы или готовый каталог без записи в БД.
 
