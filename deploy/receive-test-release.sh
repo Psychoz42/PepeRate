@@ -51,12 +51,13 @@ site=$(compose "$release" config --format json |
     jq -ce '.services.caddy.environment | [.PEPERATE_SITE_ADDRESS, .PEPERATE_SITE_PREFIX]')
 origin=$(jq -er '"https://" + .[0] | select(test("^https://[a-zA-Z0-9.-]+$"))' <<< "$site")
 prefix=$(jq -er '.[1] | select(test("^/[a-zA-Z0-9_-]+$"))' <<< "$site")
+resolver="${origin#https://}:443:127.0.0.1"
 
 check_site() {
     local attempt
     for ((attempt = 0; attempt < 24; attempt++)); do
-        if curl --fail --silent --max-time 5 "$origin$prefix/api/v1/health" > /dev/null; then
-            bash "$release/smoke-test.sh" "$origin" "$prefix"
+        if curl --noproxy '*' --resolve "$resolver" --fail --silent --max-time 5 "$origin$prefix/api/v1/health" > /dev/null; then
+            bash "$release/smoke-test.sh" "$origin" "$prefix" "$resolver"
             return
         fi
         sleep 5
